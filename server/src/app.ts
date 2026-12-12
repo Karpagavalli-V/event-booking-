@@ -4,6 +4,7 @@ import helmet from 'helmet';
 import { getDatabaseStatus } from './config/database';
 import { env } from './config/env';
 import { errorHandler, notFoundHandler } from './middleware/errorHandler';
+import authRouter from './routes/authRoutes';
 
 export function createApp(): Express {
   const app = express();
@@ -26,6 +27,8 @@ export function createApp(): Express {
       timestamp: new Date().toISOString(),
     });
   });
+
+  app.use('/api/auth', authRouter);
 
   app.use(notFoundHandler);
   app.use(errorHandler);
