@@ -5,6 +5,7 @@ import { getDatabaseStatus } from './config/database';
 import { env } from './config/env';
 import { errorHandler, notFoundHandler } from './middleware/errorHandler';
 import authRouter from './routes/authRoutes';
+import bookingRouter from './routes/bookingRoutes';
 import eventRouter from './routes/eventRoutes';
 
 export function createApp(): Express {
@@ -31,6 +32,7 @@ export function createApp(): Express {
 
   app.use('/api/auth', authRouter);
   app.use('/api/events', eventRouter);
+  app.use('/api/bookings', bookingRouter);
 
   app.use(notFoundHandler);
   app.use(errorHandler);

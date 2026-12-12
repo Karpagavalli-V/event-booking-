@@ -1,3 +1,6 @@
+import mongoose from 'mongoose';
+import { AppError } from '../middleware/errorHandler';
+
 export const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export const USER_VALIDATION = {
@@ -31,4 +34,17 @@ export function normalizeEmail(email: string): string {
 
 export function isValidEmail(email: string): boolean {
   return EMAIL_PATTERN.test(email);
+}
+
+export function assertValidObjectId(id: string, message: string, statusCode = 400): void {
+  if (!mongoose.Types.ObjectId.isValid(id)) {
+    throw new AppError(message, statusCode);
+  }
+}
+
+export function assertPositiveInteger(raw: unknown, message: string): number {
+  if (typeof raw !== 'number' || !Number.isInteger(raw) || raw <= 0) {
+    throw new AppError(message, 400);
+  }
+  return raw;
 }

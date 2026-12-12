@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { LoginResult } from '../services/authApi';
+import { bookEventTickets } from '../services/bookingApi';
 import {
   addEventSeats,
   createEvent,
@@ -16,6 +17,7 @@ import { EventForm } from './EventForm';
 
 interface EventDiscoveryProps {
   session: LoginResult | null;
+  onBookingSuccess?: () => void;
 }
 
 const INITIAL_FILTERS: FilterFormState = {
@@ -27,7 +29,7 @@ const INITIAL_FILTERS: FilterFormState = {
   maxPrice: '',
 };
 
-export function EventDiscovery({ session }: EventDiscoveryProps) {
+export function EventDiscovery({ session, onBookingSuccess }: EventDiscoveryProps) {
   const [events, setEvents] = useState<EventItem[]>([]);
   const [filters, setFilters] = useState<FilterFormState>(INITIAL_FILTERS);
   const [editingEvent, setEditingEvent] = useState<EventItem | null>(null);
@@ -35,8 +37,9 @@ export function EventDiscovery({ session }: EventDiscoveryProps) {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
 
+  const isAuthenticated = session !== null;
   const isAdmin = session?.user.role === 'admin';
-  const adminToken = session?.token ?? '';
+  const authToken = session?.token ?? '';
 
   async function loadUpcoming() {
     setIsLoading(true);
@@ -100,17 +103,40 @@ export function EventDiscovery({ session }: EventDiscoveryProps) {
     void loadUpcoming();
   }
 
+  async function handleBookTickets(eventId: string, tickets: number) {
+    if (!authToken) {
+      return;
+    }
+    setErrorMessage(null);
+    setStatusMessage(null);
+    const result = await bookEventTickets(eventId, tickets, authToken);
+    let eventName = 'event';
+    setEvents((prev) =>
+      prev.map((item) => {
+        if (item.id === eventId) {
+          eventName = item.name;
+          return { ...item, availableSeats: result.availableSeats };
+        }
+        return item;
+      }),
+    );
+    setStatusMessage(
+      `Booked ${tickets} ticket${tickets === 1 ? '' : 's'} for "${eventName}".`,
+    );
+    onBookingSuccess?.();
+  }
+
   async function handleSubmitEvent(payload: EventPayload, editingId?: string) {
     setStatusMessage(null);
     if (editingId) {
-      const updated = await updateEvent(editingId, payload, adminToken);
+      const updated = await updateEvent(editingId, payload, authToken);
       setEvents((prev) => prev.map((item) => (item.id === editingId ? updated : item)));
       setEditingEvent(null);
       setStatusMessage(`Updated event "${updated.name}".`);
       return;
     }
 
-    const created = await createEvent(payload, adminToken);
+    const created = await createEvent(payload, authToken);
     setEvents((prev) =>
       [...prev, created].sort(
         (a, b) => new Date(a.dateTime).getTime() - new Date(b.dateTime).getTime(),
@@ -122,7 +148,7 @@ export function EventDiscovery({ session }: EventDiscoveryProps) {
   async function handleDeleteEvent(id: string) {
     setErrorMessage(null);
     setStatusMessage(null);
-    await deleteEvent(id, adminToken);
+    await deleteEvent(id, authToken);
     setEvents((prev) => prev.filter((item) => item.id !== id));
     if (editingEvent?.id === id) {
       setEditingEvent(null);
@@ -133,7 +159,7 @@ export function EventDiscovery({ session }: EventDiscoveryProps) {
   async function handleAddSeats(id: string, seats: number) {
     setErrorMessage(null);
     setStatusMessage(null);
-    const updated = await addEventSeats(id, seats, adminToken);
+    const updated = await addEventSeats(id, seats, authToken);
     setEvents((prev) => prev.map((item) => (item.id === id ? updated : item)));
     setStatusMessage(`Added ${seats} seats to "${updated.name}".`);
   }
@@ -144,7 +170,7 @@ export function EventDiscovery({ session }: EventDiscoveryProps) {
         <div>
           <h2 className="text-xl font-bold text-white">Upcoming Events</h2>
           <p className="text-sm text-slate-400">
-            Browse upcoming events or narrow results by name, venue, category, date, or price.
+            Browse upcoming events, filter results, or reserve tickets.
           </p>
         </div>
       </div>
@@ -198,7 +224,9 @@ export function EventDiscovery({ session }: EventDiscoveryProps) {
             <EventCard
               key={event.id}
               event={event}
+              isAuthenticated={isAuthenticated}
               isAdmin={isAdmin}
+              onBook={handleBookTickets}
               onEdit={setEditingEvent}
               onDelete={handleDeleteEvent}
               onAddSeats={handleAddSeats}

@@ -1,14 +1,27 @@
 import { useState } from 'react';
 import { EventDiscovery } from './components/EventDiscovery';
 import { LoginForm } from './components/LoginForm';
+import { MyBookings } from './components/MyBookings';
 import { RegisterForm } from './components/RegisterForm';
 import type { LoginResult } from './services/authApi';
 
 type AuthMode = 'login' | 'register';
+type DashboardTab = 'events' | 'bookings';
 
 export function App() {
   const [authMode, setAuthMode] = useState<AuthMode>('login');
   const [session, setSession] = useState<LoginResult | null>(null);
+  const [activeTab, setActiveTab] = useState<DashboardTab>('events');
+
+  function handleLoginSuccess(result: LoginResult) {
+    setSession(result);
+    setActiveTab('events');
+  }
+
+  function handleSignOut() {
+    setSession(null);
+    setActiveTab('events');
+  }
 
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100">
@@ -16,7 +29,7 @@ export function App() {
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-4 py-5 sm:px-6">
           <div>
             <span className="inline-flex items-center rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-0.5 text-xs font-medium text-emerald-300">
-              Phase 3 · Event Management & Discovery
+              Phase 4 · Ticket Booking & Cancellation
             </span>
             <h1 className="mt-2 text-2xl font-bold tracking-tight text-white">
               Event Ticket Booking System
@@ -25,6 +38,33 @@ export function App() {
 
           {session ? (
             <div className="flex flex-wrap items-center gap-3">
+              <nav aria-label="Dashboard sections" className="flex gap-2">
+                <button
+                  type="button"
+                  aria-pressed={activeTab === 'events'}
+                  onClick={() => setActiveTab('events')}
+                  className={`rounded-lg px-3.5 py-2 text-xs font-semibold transition sm:text-sm ${
+                    activeTab === 'events'
+                      ? 'bg-emerald-500 text-slate-950'
+                      : 'border border-slate-700 bg-slate-800 text-slate-200 hover:bg-slate-700'
+                  }`}
+                >
+                  Discover Events
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={activeTab === 'bookings'}
+                  onClick={() => setActiveTab('bookings')}
+                  className={`rounded-lg px-3.5 py-2 text-xs font-semibold transition sm:text-sm ${
+                    activeTab === 'bookings'
+                      ? 'bg-emerald-500 text-slate-950'
+                      : 'border border-slate-700 bg-slate-800 text-slate-200 hover:bg-slate-700'
+                  }`}
+                >
+                  My Bookings
+                </button>
+              </nav>
+
               <div
                 role="status"
                 className="rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-3.5 py-2 text-xs text-emerald-200 sm:text-sm"
@@ -34,7 +74,7 @@ export function App() {
               </div>
               <button
                 type="button"
-                onClick={() => setSession(null)}
+                onClick={handleSignOut}
                 className="rounded-lg border border-slate-700 bg-slate-800 px-3.5 py-2 text-xs font-semibold text-slate-100 transition hover:bg-slate-700 sm:text-sm"
               >
                 Sign Out
@@ -92,7 +132,7 @@ export function App() {
               </div>
 
               {authMode === 'login' ? (
-                <LoginForm onLoginSuccess={setSession} />
+                <LoginForm onLoginSuccess={handleLoginSuccess} />
               ) : (
                 <RegisterForm />
               )}
@@ -100,7 +140,11 @@ export function App() {
           ) : null}
 
           <div className={session ? 'lg:col-span-2' : ''}>
-            <EventDiscovery session={session} />
+            {session && activeTab === 'bookings' ? (
+              <MyBookings token={session.token} />
+            ) : (
+              <EventDiscovery session={session} />
+            )}
           </div>
         </div>
       </main>

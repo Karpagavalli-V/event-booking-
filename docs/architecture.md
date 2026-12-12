@@ -63,3 +63,12 @@ As features are approved step by step, the codebase will grow along these clean 
 - `helmet` sets baseline HTTP security headers.
 - CORS is restricted to `CLIENT_URL`.
 - Passwords and tokens will use `bcryptjs` and `jsonwebtoken` when User Registration and Authentication are implemented in the next phase.
+
+## 7. Booking Data Integrity, Transactions & Limitations
+
+- **Transactional Atomicity Across Collections**: Both ticket booking (`Event` conditional seat decrement + `Booking` document creation) and cancellation (`Booking` conditional `confirmed` -> `cancelled` transition + `Event` conditional upcoming-event seat restoration) execute inside MongoDB multi-document ACID transactions (`mongoose.startSession()` + `session.withTransaction()`).
+- **MongoDB Replica-Set Requirement**: Multi-document ACID transactions require a replica set. This matches the repository's configured **MongoDB Atlas** deployment (`MONGODB_URI=mongodb+srv://...`), and also works with a local `mongod --replSet` instance. Standalone `mongod` servers without replication are rejected explicitly with HTTP `503` rather than silently downgrading to non-atomic compensating writes.
+- **Remaining Limitations**:
+  - **No `Idempotency-Key` on Booking Requests**: If a booking transaction commits on MongoDB and a server crash or network timeout drops the HTTP `201` response, the database stays internally consistent (seats match bookings), but a client retry creates a new separate booking while seats remain. Cancellation retries are already guarded against double seat restoration via conditional status matching.
+  - **Event Deletion vs Existing Bookings**: Admin event deletion does not cascade-delete historical bookings; `GET /api/bookings/me` safely returns `event: null` when an event has been deleted, and `POST /api/bookings/:id/cancel` aborts with `404`.
+  - **Test Environment Coverage**: Automated tests validate Mongoose schemas and mock Mongoose sessions/models without a live MongoDB replica-set process; real WiredTiger write-conflict retries and replica-set abort recovery are ensured by MongoDB transaction semantics but were not exercised against a live database instance in this sandbox.

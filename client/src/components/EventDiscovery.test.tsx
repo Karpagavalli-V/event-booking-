@@ -2,6 +2,7 @@ import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { LoginResult } from '../services/authApi';
+import * as bookingApi from '../services/bookingApi';
 import * as eventApi from '../services/eventApi';
 import { EventDiscovery } from './EventDiscovery';
 
@@ -257,5 +258,62 @@ describe('EventDiscovery', () => {
     });
 
     expect(screen.queryByText('Updated Summit')).not.toBeInTheDocument();
+  });
+
+  it('allows authenticated users to select tickets, view total price, book tickets, and disables invalid booking actions', async () => {
+    const user = userEvent.setup();
+    const soldOutEvent: eventApi.EventItem = {
+      ...mockEvents[1]!,
+      availableSeats: 0,
+    };
+    const onBookingSuccess = vi.fn();
+
+    vi.spyOn(eventApi, 'fetchUpcomingEvents').mockResolvedValueOnce([
+      mockEvents[0]!,
+      soldOutEvent,
+    ]);
+    const bookSpy = vi.spyOn(bookingApi, 'bookEventTickets').mockResolvedValueOnce({
+      booking: {
+        id: 'bkg-99',
+        userId: 'user-1',
+        eventId: 'evt-1',
+        tickets: 2,
+        pricePerTicket: 1500,
+        totalPrice: 3000,
+        status: 'confirmed',
+        bookedAt: '2026-12-12T09:00:00.000Z',
+        event: null,
+      },
+      availableSeats: 118,
+    });
+
+    render(<EventDiscovery session={userSession} onBookingSuccess={onBookingSuccess} />);
+
+    await waitFor(() => {
+      expect(screen.getByText('Craftsmanship Summit')).toBeInTheDocument();
+    });
+
+    const bookButtons = screen.getAllByRole('button', { name: /book tickets/i });
+    expect(bookButtons[1]).toBeDisabled();
+
+    const qtyInput = screen.getByLabelText(/tickets to book for craftsmanship summit/i);
+    await user.clear(qtyInput);
+    await user.type(qtyInput, '2');
+
+    expect(screen.getByText(/3,000|3000/)).toBeInTheDocument();
+
+    await user.click(bookButtons[0]!);
+
+    await waitFor(() => {
+      expect(bookSpy).toHaveBeenCalledWith('evt-1', 2, 'user-jwt-token');
+    });
+
+    expect(screen.getByText(/118 seats/i)).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent(/booked 2 ticket/i);
+    expect(onBookingSuccess).toHaveBeenCalledTimes(1);
+
+    await user.clear(qtyInput);
+    await user.type(qtyInput, '500');
+    expect(screen.getAllByRole('button', { name: /book tickets/i })[0]).toBeDisabled();
   });
 });

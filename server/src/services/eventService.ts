@@ -1,7 +1,11 @@
-import mongoose from 'mongoose';
 import { AppError } from '../middleware/errorHandler';
 import { Event, type EventDocument } from '../models/Event';
-import { EVENT_VALIDATION, isMongoDuplicateKeyError } from '../utils/validation';
+import {
+  assertPositiveInteger,
+  assertValidObjectId,
+  EVENT_VALIDATION,
+  isMongoDuplicateKeyError,
+} from '../utils/validation';
 
 const DATE_ONLY_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;
 const NAIVE_ISO_DATETIME_PATTERN = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?$/;
@@ -196,12 +200,6 @@ function validateEventInput(input: EventInput): ValidatedEventData {
   };
 }
 
-function assertValidObjectId(id: string): void {
-  if (!mongoose.Types.ObjectId.isValid(id)) {
-    throw new AppError('Invalid event ID.', 400);
-  }
-}
-
 function toEventDto(
   event: Pick<
     EventDocument,
@@ -361,7 +359,7 @@ export async function searchEvents(query: EventSearchQuery): Promise<EventDto[]>
 }
 
 export async function updateEvent(id: string, input: EventInput): Promise<EventDto> {
-  assertValidObjectId(id);
+  assertValidObjectId(id, 'Invalid event ID.');
   const data = validateEventInput(input);
 
   const duplicate = await Event.findOne({
@@ -392,7 +390,7 @@ export async function updateEvent(id: string, input: EventInput): Promise<EventD
 }
 
 export async function deleteEvent(id: string): Promise<void> {
-  assertValidObjectId(id);
+  assertValidObjectId(id, 'Invalid event ID.');
   const deleted = await Event.findByIdAndDelete(id);
   if (!deleted) {
     throw new AppError('Event not found.', 404);
@@ -400,15 +398,13 @@ export async function deleteEvent(id: string): Promise<void> {
 }
 
 export async function addEventSeats(id: string, rawSeats: unknown): Promise<EventDto> {
-  assertValidObjectId(id);
+  assertValidObjectId(id, 'Invalid event ID.');
 
-  if (typeof rawSeats !== 'number' || !Number.isInteger(rawSeats) || rawSeats <= 0) {
-    throw new AppError('Seats must be a positive whole number.', 400);
-  }
+  const seats = assertPositiveInteger(rawSeats, 'Seats must be a positive whole number.');
 
   const updated = await Event.findByIdAndUpdate(
     id,
-    { $inc: { availableSeats: rawSeats } },
+    { $inc: { availableSeats: seats } },
     { new: true, runValidators: true },
   );
 
