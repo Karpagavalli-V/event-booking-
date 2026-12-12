@@ -7,6 +7,24 @@ export const USER_VALIDATION = {
   MAX_PASSWORD_LENGTH: 128,
 } as const;
 
+export const EVENT_VALIDATION = {
+  MIN_CODE_LENGTH: 2,
+  MAX_CODE_LENGTH: 50,
+  MIN_NAME_LENGTH: 2,
+  MAX_NAME_LENGTH: 150,
+  MIN_VENUE_LENGTH: 2,
+  MAX_VENUE_LENGTH: 200,
+  MIN_CATEGORY_LENGTH: 2,
+  MAX_CATEGORY_LENGTH: 80,
+} as const;
+
+export function isMongoDuplicateKeyError(error: unknown): boolean {
+  if (typeof error !== 'object' || error === null) {
+    return false;
+  }
+  return 'code' in error && (error as { code?: unknown }).code === 11000;
+}
+
 export function normalizeEmail(email: string): string {
   return email.trim().toLowerCase();
 }

@@ -1,4 +1,5 @@
 import type { NextFunction, Request, Response } from 'express';
+import type { UserRole } from '../models/User';
 import { verifyAuthToken, type AuthenticatedUser } from '../utils/jwt';
 import { AppError } from './errorHandler';
 
@@ -43,4 +44,20 @@ export function authenticate(req: Request, _res: Response, next: NextFunction): 
   } catch (error) {
     next(error);
   }
+}
+
+export function authorizeRoles(...allowedRoles: UserRole[]) {
+  return (req: Request, _res: Response, next: NextFunction): void => {
+    if (!req.user) {
+      next(new AppError('Authentication required.', 401));
+      return;
+    }
+
+    if (!allowedRoles.includes(req.user.role)) {
+      next(new AppError('Forbidden: Admin access required.', 403));
+      return;
+    }
+
+    next();
+  };
 }
