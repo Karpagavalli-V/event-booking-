@@ -2,6 +2,7 @@ import bcrypt from 'bcryptjs';
 import mongoose from 'mongoose';
 import request from 'supertest';
 import app from '../src/app';
+import { Event } from '../src/models/Event';
 import { User } from '../src/models/User';
 
 describe('POST /api/auth/register', () => {
@@ -137,5 +138,76 @@ describe('POST /api/auth/register', () => {
       success: false,
       message: 'Email is already registered.',
     });
+  });
+
+  it('prevents ordinary users from gaining admin privileges across registration, login, and protected admin routes', async () => {
+    const userId = new mongoose.Types.ObjectId();
+    const createdAt = new Date('2026-12-12T06:00:00.000Z');
+    const hashedPassword = await bcrypt.hash('StrongPass123!', 10);
+    process.env.JWT_SECRET = 'test-jwt-secret-at-least-32-characters-long';
+
+    jest.spyOn(User, 'findOne').mockResolvedValueOnce(null);
+    jest.spyOn(User, 'create').mockImplementation(async (doc: unknown) => {
+      const input = doc as { name: string; email: string; password: string; role: string };
+      return {
+        _id: userId,
+        id: userId.toString(),
+        name: input.name,
+        email: input.email,
+        password: input.password,
+        role: input.role,
+        createdAt,
+        updatedAt: createdAt,
+      } as never;
+    });
+
+    const regRes = await request(app).post('/api/auth/register').send({
+      name: 'Regular Person',
+      email: 'regular@example.com',
+      password: 'StrongPass123!',
+      role: 'admin',
+      isAdmin: true,
+    });
+
+    expect(regRes.status).toBe(201);
+    expect(regRes.body.data.user.role).toBe('user');
+
+    const selectMock = jest.fn().mockResolvedValueOnce({
+      _id: userId,
+      id: userId.toString(),
+      name: 'Regular Person',
+      email: 'regular@example.com',
+      password: hashedPassword,
+      role: 'user',
+      createdAt,
+    });
+    jest.spyOn(User, 'findOne').mockReturnValueOnce({ select: selectMock } as never);
+
+    const loginRes = await request(app).post('/api/auth/login').send({
+      email: 'regular@example.com',
+      password: 'StrongPass123!',
+      role: 'admin',
+    });
+
+    expect(loginRes.status).toBe(200);
+    expect(loginRes.body.data.user.role).toBe('user');
+
+    const createEventSpy = jest.spyOn(Event, 'create');
+    const adminAttempt = await request(app)
+      .post('/api/events')
+      .set('Authorization', `Bearer ${loginRes.body.data.token}`)
+      .send({
+        eventCode: 'EVT-SPOOF',
+        name: 'Spoofed Admin Event',
+        venue: 'Hall',
+        category: 'Tech',
+        dateTime: new Date(Date.now() + 86_400_000).toISOString(),
+        price: 100,
+        availableSeats: 50,
+        role: 'admin',
+      });
+
+    expect(adminAttempt.status).toBe(403);
+    expect(createEventSpy).not.toHaveBeenCalled();
   });
 });

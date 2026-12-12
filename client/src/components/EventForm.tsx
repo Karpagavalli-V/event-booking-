@@ -1,10 +1,13 @@
 import { useState, type FormEvent } from 'react';
-import type { EventItem, EventPayload } from '../services/eventApi';
+import type { EventItem, EventPayload, EventUpdatePayload } from '../services/eventApi';
 import { TextInputField } from './TextInputField';
 
 interface EventFormProps {
   editingEvent: EventItem | null;
-  onSubmitEvent: (payload: EventPayload, editingId?: string) => Promise<void>;
+  onSubmitEvent: (
+    payload: EventPayload | EventUpdatePayload,
+    editingId?: string,
+  ) => Promise<void>;
   onCancelEdit: () => void;
 }
 
@@ -26,6 +29,7 @@ interface EventFormState {
   dateTime: string;
   price: string;
   availableSeats: string;
+  seatAdjustment: string;
 }
 
 function buildInitialState(editingEvent: EventItem | null): EventFormState {
@@ -38,6 +42,7 @@ function buildInitialState(editingEvent: EventItem | null): EventFormState {
       dateTime: '',
       price: '',
       availableSeats: '',
+      seatAdjustment: '',
     };
   }
   return {
@@ -48,6 +53,7 @@ function buildInitialState(editingEvent: EventItem | null): EventFormState {
     dateTime: toLocalDateTimeInput(editingEvent.dateTime),
     price: String(editingEvent.price),
     availableSeats: String(editingEvent.availableSeats),
+    seatAdjustment: '',
   };
 }
 
@@ -80,6 +86,44 @@ export function EventForm({ editingEvent, onSubmitEvent, onCancelEdit }: EventFo
       setFormError('Ticket price must be a non-negative number.');
       return;
     }
+
+    const baseMetadata = {
+      eventCode,
+      name,
+      venue,
+      category,
+      dateTime: parsedDate.toISOString(),
+      price: parsedPrice,
+    };
+
+    if (editingEvent) {
+      const trimmedAdjustment = form.seatAdjustment.trim();
+      let parsedAdjustment: number | undefined;
+      if (trimmedAdjustment !== '') {
+        parsedAdjustment = Number(trimmedAdjustment);
+        if (!Number.isInteger(parsedAdjustment) || parsedAdjustment === 0) {
+          setFormError('Seat adjustment must be a non-zero whole number.');
+          return;
+        }
+      }
+
+      setIsSubmitting(true);
+      try {
+        await onSubmitEvent(
+          {
+            ...baseMetadata,
+            ...(parsedAdjustment !== undefined ? { seatAdjustment: parsedAdjustment } : {}),
+          },
+          editingEvent.id,
+        );
+      } catch (error) {
+        setFormError(error instanceof Error ? error.message : 'Failed to save event.');
+      } finally {
+        setIsSubmitting(false);
+      }
+      return;
+    }
+
     if (
       form.availableSeats.trim() === '' ||
       !Number.isInteger(parsedSeats) ||
@@ -91,21 +135,11 @@ export function EventForm({ editingEvent, onSubmitEvent, onCancelEdit }: EventFo
 
     setIsSubmitting(true);
     try {
-      await onSubmitEvent(
-        {
-          eventCode,
-          name,
-          venue,
-          category,
-          dateTime: parsedDate.toISOString(),
-          price: parsedPrice,
-          availableSeats: parsedSeats,
-        },
-        editingEvent?.id,
-      );
-      if (!editingEvent) {
-        setForm(buildInitialState(null));
-      }
+      await onSubmitEvent({
+        ...baseMetadata,
+        availableSeats: parsedSeats,
+      });
+      setForm(buildInitialState(null));
     } catch (error) {
       setFormError(error instanceof Error ? error.message : 'Failed to save event.');
     } finally {
@@ -199,10 +233,22 @@ export function EventForm({ editingEvent, onSubmitEvent, onCancelEdit }: EventFo
           type="number"
           min="0"
           step="1"
+          disabled={Boolean(editingEvent)}
           value={form.availableSeats}
           onChange={(value) => setForm({ ...form, availableSeats: value })}
           placeholder="120"
         />
+        {editingEvent ? (
+          <TextInputField
+            id="event-seat-adjustment"
+            label="Seat Adjustment (+/-)"
+            type="number"
+            step="1"
+            value={form.seatAdjustment}
+            onChange={(value) => setForm({ ...form, seatAdjustment: value })}
+            placeholder="Optional delta e.g. 20 or -5"
+          />
+        ) : null}
 
         <div className="flex items-end">
           <button

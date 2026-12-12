@@ -25,4 +25,29 @@ describe('Health and Foundation Routing', () => {
       message: 'Route not found: GET /api/does-not-exist',
     });
   });
+
+  it('returns 400 with consistent JSON error and no internal details for malformed JSON request bodies', async () => {
+    const loginMalformedRes = await request(app)
+      .post('/api/auth/login')
+      .set('Content-Type', 'application/json')
+      .send('{"email": "ada@example.com"');
+
+    expect(loginMalformedRes.status).toBe(400);
+    expect(loginMalformedRes.body).toEqual({
+      success: false,
+      message: 'Invalid JSON request body.',
+    });
+    expect(JSON.stringify(loginMalformedRes.body)).not.toMatch(/SyntaxError|Unexpected|JSON at position/i);
+
+    const eventsMalformedRes = await request(app)
+      .post('/api/events')
+      .set('Content-Type', 'application/json')
+      .send('{"name": ');
+
+    expect(eventsMalformedRes.status).toBe(400);
+    expect(eventsMalformedRes.body).toEqual({
+      success: false,
+      message: 'Invalid JSON request body.',
+    });
+  });
 });

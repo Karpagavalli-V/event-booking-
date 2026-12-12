@@ -2,9 +2,14 @@ import bcrypt from 'bcryptjs';
 import { AppError } from '../middleware/errorHandler';
 import { User, type UserDocument, type UserRole } from '../models/User';
 import { signAuthToken } from '../utils/jwt';
-import { isValidEmail, normalizeEmail, USER_VALIDATION } from '../utils/validation';
+import {
+  isMongoDuplicateKeyError,
+  isValidEmail,
+  normalizeEmail,
+  USER_VALIDATION,
+} from '../utils/validation';
 
-const BCRYPT_SALT_ROUNDS = 10;
+export const BCRYPT_SALT_ROUNDS = 10;
 const INVALID_CREDENTIALS_MESSAGE = 'Invalid email or password.';
 
 export interface RegisterUserInput {
@@ -42,7 +47,7 @@ export interface LoginResult {
   user: RegisteredUserDto;
 }
 
-function parseValidatedEmail(rawEmail: unknown): string {
+export function parseValidatedEmail(rawEmail: unknown): string {
   const email = typeof rawEmail === 'string' ? normalizeEmail(rawEmail) : '';
   if (!isValidEmail(email)) {
     throw new AppError('Please provide a valid email address.', 400);
@@ -50,8 +55,8 @@ function parseValidatedEmail(rawEmail: unknown): string {
   return email;
 }
 
-function validateRegistrationInput(input: RegisterUserInput): ValidatedRegistrationData {
-  const name = typeof input.name === 'string' ? input.name.trim() : '';
+export function parseValidatedName(rawName: unknown): string {
+  const name = typeof rawName === 'string' ? rawName.trim() : '';
   if (
     name.length < USER_VALIDATION.MIN_NAME_LENGTH ||
     name.length > USER_VALIDATION.MAX_NAME_LENGTH
@@ -61,10 +66,11 @@ function validateRegistrationInput(input: RegisterUserInput): ValidatedRegistrat
       400,
     );
   }
+  return name;
+}
 
-  const email = parseValidatedEmail(input.email);
-
-  const password = typeof input.password === 'string' ? input.password : '';
+export function parseValidatedNewPassword(rawPassword: unknown): string {
+  const password = typeof rawPassword === 'string' ? rawPassword : '';
   if (password.length < USER_VALIDATION.MIN_PASSWORD_LENGTH) {
     throw new AppError(
       `Password must be at least ${USER_VALIDATION.MIN_PASSWORD_LENGTH} characters long.`,
@@ -77,8 +83,15 @@ function validateRegistrationInput(input: RegisterUserInput): ValidatedRegistrat
       400,
     );
   }
+  return password;
+}
 
-  return { name, email, password };
+function validateRegistrationInput(input: RegisterUserInput): ValidatedRegistrationData {
+  return {
+    name: parseValidatedName(input.name),
+    email: parseValidatedEmail(input.email),
+    password: parseValidatedNewPassword(input.password),
+  };
 }
 
 function validateLoginInput(input: LoginUserInput): ValidatedLoginData {
@@ -91,22 +104,17 @@ function validateLoginInput(input: LoginUserInput): ValidatedLoginData {
   return { email, password };
 }
 
-function isMongoDuplicateKeyError(error: unknown): boolean {
-  if (typeof error !== 'object' || error === null) {
-    return false;
-  }
-  return 'code' in error && (error as { code?: unknown }).code === 11000;
-}
-
-function toUserDto(
-  user: Pick<UserDocument, 'id' | '_id' | 'name' | 'email' | 'role' | 'createdAt'>,
+export function toUserDto(
+  user: Pick<UserDocument, 'id' | '_id' | 'name' | 'email' | 'role'> & {
+    createdAt?: Date;
+  },
 ): RegisteredUserDto {
   return {
     id: user.id ?? String(user._id),
     name: user.name,
     email: user.email,
     role: user.role,
-    createdAt: user.createdAt.toISOString(),
+    createdAt: (user.createdAt ? new Date(user.createdAt) : new Date()).toISOString(),
   };
 }
 

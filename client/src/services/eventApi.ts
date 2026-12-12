@@ -23,6 +23,10 @@ export interface EventPayload {
   availableSeats: number;
 }
 
+export type EventUpdatePayload = Omit<EventPayload, 'availableSeats'> & {
+  seatAdjustment?: number;
+};
+
 export interface EventSearchFilters {
   q?: string;
   name?: string;
@@ -127,7 +131,7 @@ export async function createEvent(
 
 export async function updateEvent(
   id: string,
-  payload: EventPayload,
+  payload: EventUpdatePayload,
   token: string,
 ): Promise<EventItem> {
   const data = await requestEventApi<{ event?: EventItem }>(

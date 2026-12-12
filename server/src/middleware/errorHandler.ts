@@ -18,12 +18,38 @@ export function notFoundHandler(req: Request, _res: Response, next: NextFunction
   next(new AppError(`Route not found: ${req.method} ${req.originalUrl}`, 404));
 }
 
+function isMalformedJsonError(err: Error): boolean {
+  if (!(err instanceof SyntaxError)) {
+    return false;
+  }
+
+  const candidate = err as SyntaxError & {
+    status?: unknown;
+    statusCode?: unknown;
+    type?: unknown;
+  };
+
+  return (
+    candidate.type === 'entity.parse.failed' ||
+    candidate.status === 400 ||
+    candidate.statusCode === 400
+  );
+}
+
 export function errorHandler(
   err: Error,
   _req: Request,
   res: Response,
   _next: NextFunction,
 ): void {
+  if (isMalformedJsonError(err)) {
+    res.status(400).json({
+      success: false,
+      message: 'Invalid JSON request body.',
+    });
+    return;
+  }
+
   const statusCode = err instanceof AppError ? err.statusCode : 500;
   const isUnexpected = !(err instanceof AppError) || !err.isOperational;
 

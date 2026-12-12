@@ -10,6 +10,7 @@ import {
   updateEvent,
   type EventItem,
   type EventPayload,
+  type EventUpdatePayload,
 } from '../services/eventApi';
 import { EventCard } from './EventCard';
 import { EventFilters, type FilterFormState } from './EventFilters';
@@ -110,15 +111,11 @@ export function EventDiscovery({ session, onBookingSuccess }: EventDiscoveryProp
     setErrorMessage(null);
     setStatusMessage(null);
     const result = await bookEventTickets(eventId, tickets, authToken);
-    let eventName = 'event';
+    const eventName = events.find((item) => item.id === eventId)?.name ?? 'event';
     setEvents((prev) =>
-      prev.map((item) => {
-        if (item.id === eventId) {
-          eventName = item.name;
-          return { ...item, availableSeats: result.availableSeats };
-        }
-        return item;
-      }),
+      prev.map((item) =>
+        item.id === eventId ? { ...item, availableSeats: result.availableSeats } : item,
+      ),
     );
     setStatusMessage(
       `Booked ${tickets} ticket${tickets === 1 ? '' : 's'} for "${eventName}".`,
@@ -126,7 +123,10 @@ export function EventDiscovery({ session, onBookingSuccess }: EventDiscoveryProp
     onBookingSuccess?.();
   }
 
-  async function handleSubmitEvent(payload: EventPayload, editingId?: string) {
+  async function handleSubmitEvent(
+    payload: EventPayload | EventUpdatePayload,
+    editingId?: string,
+  ) {
     setStatusMessage(null);
     if (editingId) {
       const updated = await updateEvent(editingId, payload, authToken);
@@ -136,7 +136,7 @@ export function EventDiscovery({ session, onBookingSuccess }: EventDiscoveryProp
       return;
     }
 
-    const created = await createEvent(payload, authToken);
+    const created = await createEvent(payload as EventPayload, authToken);
     setEvents((prev) =>
       [...prev, created].sort(
         (a, b) => new Date(a.dateTime).getTime() - new Date(b.dateTime).getTime(),

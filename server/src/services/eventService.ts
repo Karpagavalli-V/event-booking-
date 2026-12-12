@@ -60,15 +60,19 @@ export interface EventInput {
   dateTime?: unknown;
   price?: unknown;
   availableSeats?: unknown;
+  seatAdjustment?: unknown;
 }
 
-export interface ValidatedEventData {
+export interface ValidatedEventMetadata {
   eventCode: string;
   name: string;
   venue: string;
   category: string;
   dateTime: Date;
   price: number;
+}
+
+export interface ValidatedEventData extends ValidatedEventMetadata {
   availableSeats: number;
 }
 
@@ -160,7 +164,21 @@ function parseAvailableSeats(rawSeats: unknown): number {
   return rawSeats;
 }
 
-function validateEventInput(input: EventInput): ValidatedEventData {
+function parseOptionalSeatAdjustment(rawAdjustment: unknown): number | undefined {
+  if (rawAdjustment === undefined) {
+    return undefined;
+  }
+  if (
+    typeof rawAdjustment !== 'number' ||
+    !Number.isInteger(rawAdjustment) ||
+    rawAdjustment === 0
+  ) {
+    throw new AppError('seatAdjustment must be a non-zero whole number.', 400);
+  }
+  return rawAdjustment;
+}
+
+function validateEventMetadata(input: EventInput): ValidatedEventMetadata {
   const eventCode = requireTextField(
     input.eventCode,
     'Event code',
@@ -187,7 +205,6 @@ function validateEventInput(input: EventInput): ValidatedEventData {
   );
   const dateTime = parseFutureDate(input.dateTime);
   const price = parsePrice(input.price);
-  const availableSeats = parseAvailableSeats(input.availableSeats);
 
   return {
     eventCode,
@@ -196,7 +213,13 @@ function validateEventInput(input: EventInput): ValidatedEventData {
     category,
     dateTime,
     price,
-    availableSeats,
+  };
+}
+
+function validateEventInput(input: EventInput): ValidatedEventData {
+  return {
+    ...validateEventMetadata(input),
+    availableSeats: parseAvailableSeats(input.availableSeats),
   };
 }
 
@@ -358,12 +381,20 @@ export async function searchEvents(query: EventSearchQuery): Promise<EventDto[]>
   return events.map(toEventDto);
 }
 
+/**
+ * Updates event metadata safely without silently overwriting `availableSeats` from stale forms.
+ * Ordinary updates persist only `{ eventCode, name, venue, category, dateTime, price }` via `$set`.
+ * Explicit relative changes may pass `seatAdjustment` (non-zero integer delta applied atomically
+ * via `$inc`, with a floor guard preventing negative balances); `POST /api/events/:id/add-seats`
+ * remains the primary positive capacity endpoint.
+ */
 export async function updateEvent(id: string, input: EventInput): Promise<EventDto> {
   assertValidObjectId(id, 'Invalid event ID.');
-  const data = validateEventInput(input);
+  const metadata = validateEventMetadata(input);
+  const seatAdjustment = parseOptionalSeatAdjustment(input.seatAdjustment);
 
   const duplicate = await Event.findOne({
-    eventCode: data.eventCode,
+    eventCode: metadata.eventCode,
     _id: { $ne: id },
   });
   if (duplicate) {
@@ -371,10 +402,42 @@ export async function updateEvent(id: string, input: EventInput): Promise<EventD
   }
 
   try {
-    const updated = await Event.findByIdAndUpdate(id, data, {
-      new: true,
-      runValidators: true,
-    });
+    let updated: EventDocument | null;
+
+    if (seatAdjustment === undefined) {
+      updated = await Event.findByIdAndUpdate(
+        id,
+        { $set: metadata },
+        {
+          new: true,
+          runValidators: true,
+        },
+      );
+    } else {
+      const filter: Record<string, unknown> = {
+        _id: id,
+        ...(seatAdjustment < 0 ? { availableSeats: { $gte: Math.abs(seatAdjustment) } } : {}),
+      };
+
+      updated = await Event.findOneAndUpdate(
+        filter,
+        {
+          $set: metadata,
+          $inc: { availableSeats: seatAdjustment },
+        },
+        {
+          new: true,
+          runValidators: true,
+        },
+      );
+
+      if (!updated && seatAdjustment < 0) {
+        const existing = await Event.findById(id);
+        if (existing) {
+          throw new AppError('Cannot reduce available seats below zero.', 409);
+        }
+      }
+    }
 
     if (!updated) {
       throw new AppError('Event not found.', 404);

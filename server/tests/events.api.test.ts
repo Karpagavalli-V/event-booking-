@@ -329,7 +329,7 @@ describe('Event Management & Discovery API (/api/events)', () => {
       expect(notFoundRes.status).toBe(404);
     });
 
-    it('updates an event for admin and rejects duplicate eventCode with 409', async () => {
+    it('updates event metadata for admin without overwriting availableSeats and rejects duplicate eventCode with 409', async () => {
       const adminToken = createToken('admin');
       const id = new mongoose.Types.ObjectId();
 
@@ -341,8 +341,15 @@ describe('Event Management & Discovery API (/api/events)', () => {
       expect(duplicateRes.status).toBe(409);
 
       jest.spyOn(Event, 'findOne').mockResolvedValueOnce(null);
-      const updatedDoc = buildEventDoc({ _id: id, id: id.toString(), ...validUpdate });
-      jest.spyOn(Event, 'findByIdAndUpdate').mockResolvedValueOnce(updatedDoc as never);
+      const updatedDoc = buildEventDoc({
+        _id: id,
+        id: id.toString(),
+        ...validUpdate,
+        availableSeats: 42,
+      });
+      const updateSpy = jest
+        .spyOn(Event, 'findByIdAndUpdate')
+        .mockResolvedValueOnce(updatedDoc as never);
 
       const successRes = await request(app)
         .put(`/api/events/${id.toString()}`)
@@ -351,6 +358,97 @@ describe('Event Management & Discovery API (/api/events)', () => {
 
       expect(successRes.status).toBe(200);
       expect(successRes.body.data.event.name).toBe('Updated Summit');
+      expect(successRes.body.data.event.availableSeats).toBe(42);
+      expect(updateSpy).toHaveBeenCalledWith(
+        id.toString(),
+        {
+          $set: {
+            eventCode: 'EVT-2026-02',
+            name: 'Updated Summit',
+            venue: 'New Hall',
+            category: 'Conference',
+            dateTime: expect.any(Date),
+            price: 2000,
+          },
+        },
+        { new: true, runValidators: true },
+      );
+      const updatePayload = updateSpy.mock.calls[0]?.[1] as { $set?: Record<string, unknown> };
+      expect(updatePayload.$set).not.toHaveProperty('availableSeats');
+    });
+
+    it('accepts metadata-only updates without availableSeats and supports explicit atomic seatAdjustment deltas', async () => {
+      const adminToken = createToken('admin');
+      const id = new mongoose.Types.ObjectId();
+      const metadataOnly = {
+        eventCode: 'EVT-2026-03',
+        name: 'Metadata Only Update',
+        venue: 'Main Stage',
+        category: 'Conference',
+        dateTime: new Date(Date.now() + 10 * 86_400_000).toISOString(),
+        price: 1800,
+      };
+
+      jest.spyOn(Event, 'findOne').mockResolvedValueOnce(null);
+      const metaSpy = jest
+        .spyOn(Event, 'findByIdAndUpdate')
+        .mockResolvedValueOnce(
+          buildEventDoc({ _id: id, id: id.toString(), ...metadataOnly, availableSeats: 95 }) as never,
+        );
+
+      const metaRes = await request(app)
+        .put(`/api/events/${id.toString()}`)
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send(metadataOnly);
+
+      expect(metaRes.status).toBe(200);
+      expect(metaRes.body.data.event.availableSeats).toBe(95);
+      expect(metaSpy).toHaveBeenCalledTimes(1);
+
+      for (const badDelta of [0, 1.5, '10', null]) {
+        const badRes = await request(app)
+          .put(`/api/events/${id.toString()}`)
+          .set('Authorization', `Bearer ${adminToken}`)
+          .send({ ...metadataOnly, seatAdjustment: badDelta });
+        expect(badRes.status).toBe(400);
+      }
+
+      jest.spyOn(Event, 'findOne').mockResolvedValueOnce(null);
+      const incSpy = jest
+        .spyOn(Event, 'findOneAndUpdate')
+        .mockResolvedValueOnce(
+          buildEventDoc({ _id: id, id: id.toString(), ...metadataOnly, availableSeats: 110 }) as never,
+        );
+
+      const positiveRes = await request(app)
+        .put(`/api/events/${id.toString()}`)
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({ ...metadataOnly, seatAdjustment: 15 });
+
+      expect(positiveRes.status).toBe(200);
+      expect(positiveRes.body.data.event.availableSeats).toBe(110);
+      expect(incSpy).toHaveBeenCalledWith(
+        { _id: id.toString() },
+        {
+          $set: expect.objectContaining({ eventCode: 'EVT-2026-03', name: 'Metadata Only Update' }),
+          $inc: { availableSeats: 15 },
+        },
+        { new: true, runValidators: true },
+      );
+
+      jest.spyOn(Event, 'findOne').mockResolvedValueOnce(null);
+      jest.spyOn(Event, 'findOneAndUpdate').mockResolvedValueOnce(null);
+      jest
+        .spyOn(Event, 'findById')
+        .mockResolvedValueOnce(buildEventDoc({ _id: id, availableSeats: 3 }) as never);
+
+      const underflowRes = await request(app)
+        .put(`/api/events/${id.toString()}`)
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({ ...metadataOnly, seatAdjustment: -5 });
+
+      expect(underflowRes.status).toBe(409);
+      expect(underflowRes.body.message).toMatch(/available seats/i);
     });
   });
 

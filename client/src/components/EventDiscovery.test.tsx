@@ -231,6 +231,7 @@ describe('EventDiscovery', () => {
         'admin-jwt-token',
       );
     });
+    expect(updateSpy.mock.calls[0]?.[1]).not.toHaveProperty('availableSeats');
 
     expect(screen.getByText('Updated Summit')).toBeInTheDocument();
 
@@ -315,5 +316,42 @@ describe('EventDiscovery', () => {
     await user.clear(qtyInput);
     await user.type(qtyInput, '500');
     expect(screen.getAllByRole('button', { name: /book tickets/i })[0]).toBeDisabled();
+  });
+
+  it('shows card alert without altering seats on booking failure and disables past events clearly', async () => {
+    const user = userEvent.setup();
+    const pastEvent: eventApi.EventItem = {
+      ...mockEvents[1]!,
+      id: 'evt-past',
+      name: 'Expired Conference',
+      dateTime: new Date(Date.now() - 3_600_000).toISOString(),
+    };
+
+    vi.spyOn(eventApi, 'fetchUpcomingEvents').mockResolvedValueOnce([
+      mockEvents[0]!,
+      pastEvent,
+    ]);
+    vi.spyOn(bookingApi, 'bookEventTickets').mockRejectedValueOnce(
+      new Error('Not enough available seats.'),
+    );
+
+    render(<EventDiscovery session={userSession} />);
+
+    await waitFor(() => {
+      expect(screen.getByText('Craftsmanship Summit')).toBeInTheDocument();
+    });
+
+    const pastButton = screen.getByRole('button', { name: /event started/i });
+    expect(pastButton).toBeDisabled();
+    expect(
+      screen.getByLabelText(/tickets to book for expired conference/i),
+    ).toBeDisabled();
+
+    await user.click(screen.getByRole('button', { name: /^book tickets$/i }));
+
+    await waitFor(() => {
+      expect(screen.getByRole('alert')).toHaveTextContent('Not enough available seats.');
+    });
+    expect(screen.getByText(/120 seats/i)).toBeInTheDocument();
   });
 });

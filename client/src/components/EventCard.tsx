@@ -183,14 +183,16 @@ export function EventCard({
             }
             className="w-full rounded-lg bg-emerald-500 px-3 py-2 text-xs font-semibold text-slate-950 transition hover:bg-emerald-400 disabled:cursor-not-allowed disabled:opacity-50"
           >
-            {event.availableSeats <= 0
-              ? 'Sold Out — Book Tickets'
-              : isBusy
-                ? 'Booking...'
-                : 'Book Tickets'}
+            {isPastEvent
+              ? 'Event Started — Booking Closed'
+              : event.availableSeats <= 0
+                ? 'Sold Out — Book Tickets'
+                : isBusy
+                  ? 'Booking...'
+                  : 'Book Tickets'}
           </button>
 
-          {!isAuthenticated && event.availableSeats > 0 ? (
+          {!isAuthenticated && event.availableSeats > 0 && !isPastEvent ? (
             <p className="text-[11px] text-slate-400">Sign in to book tickets.</p>
           ) : null}
         </form>

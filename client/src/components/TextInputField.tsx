@@ -7,6 +7,7 @@ interface TextInputFieldProps {
   placeholder?: string;
   min?: string;
   step?: string;
+  disabled?: boolean;
 }
 
 export function TextInputField({
@@ -18,6 +19,7 @@ export function TextInputField({
   placeholder,
   min,
   step,
+  disabled = false,
 }: TextInputFieldProps) {
   return (
     <div>
@@ -30,9 +32,10 @@ export function TextInputField({
         value={value}
         min={min}
         step={step}
+        disabled={disabled}
         placeholder={placeholder}
         onChange={(event) => onChange(event.target.value)}
-        className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950/80 px-3 py-2 text-sm text-white placeholder-slate-500 focus:border-emerald-400 focus:outline-none focus:ring-1 focus:ring-emerald-400"
+        className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950/80 px-3 py-2 text-sm text-white placeholder-slate-500 focus:border-emerald-400 focus:outline-none focus:ring-1 focus:ring-emerald-400 disabled:cursor-not-allowed disabled:opacity-60"
       />
     </div>
   );
