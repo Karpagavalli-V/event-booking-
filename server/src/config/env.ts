@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import dotenv from 'dotenv';
+import type { SignOptions } from 'jsonwebtoken';
 
 export type NodeEnvironment = 'development' | 'test' | 'production';
 
@@ -9,6 +10,11 @@ export interface EnvConfig {
   port: number;
   mongodbUri: string | undefined;
   clientUrl: string;
+}
+
+export interface JwtConfig {
+  secret: string;
+  expiresIn: NonNullable<SignOptions['expiresIn']>;
 }
 
 const VALID_NODE_ENVS: readonly NodeEnvironment[] = ['development', 'test', 'production'];
@@ -54,6 +60,19 @@ export function buildEnvConfig(source: NodeJS.ProcessEnv = process.env): EnvConf
     port: parsePort(source.PORT),
     mongodbUri,
     clientUrl,
+  };
+}
+
+export function getJwtConfig(source: NodeJS.ProcessEnv = process.env): JwtConfig {
+  const secret = source.JWT_SECRET?.trim();
+  if (!secret) {
+    throw new Error('JWT_SECRET is required in environment variables.');
+  }
+
+  const rawExpiresIn = source.JWT_EXPIRES_IN?.trim() || '1d';
+  return {
+    secret,
+    expiresIn: rawExpiresIn as NonNullable<SignOptions['expiresIn']>,
   };
 }
 

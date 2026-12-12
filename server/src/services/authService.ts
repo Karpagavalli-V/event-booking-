@@ -1,12 +1,19 @@
 import bcrypt from 'bcryptjs';
 import { AppError } from '../middleware/errorHandler';
 import { User, type UserDocument, type UserRole } from '../models/User';
+import { signAuthToken } from '../utils/jwt';
 import { isValidEmail, normalizeEmail, USER_VALIDATION } from '../utils/validation';
 
 const BCRYPT_SALT_ROUNDS = 10;
+const INVALID_CREDENTIALS_MESSAGE = 'Invalid email or password.';
 
 export interface RegisterUserInput {
   name?: unknown;
+  email?: unknown;
+  password?: unknown;
+}
+
+export interface LoginUserInput {
   email?: unknown;
   password?: unknown;
 }
@@ -17,12 +24,30 @@ export interface ValidatedRegistrationData {
   password: string;
 }
 
+export interface ValidatedLoginData {
+  email: string;
+  password: string;
+}
+
 export interface RegisteredUserDto {
   id: string;
   name: string;
   email: string;
   role: UserRole;
   createdAt: string;
+}
+
+export interface LoginResult {
+  token: string;
+  user: RegisteredUserDto;
+}
+
+function parseValidatedEmail(rawEmail: unknown): string {
+  const email = typeof rawEmail === 'string' ? normalizeEmail(rawEmail) : '';
+  if (!isValidEmail(email)) {
+    throw new AppError('Please provide a valid email address.', 400);
+  }
+  return email;
 }
 
 function validateRegistrationInput(input: RegisterUserInput): ValidatedRegistrationData {
@@ -37,10 +62,7 @@ function validateRegistrationInput(input: RegisterUserInput): ValidatedRegistrat
     );
   }
 
-  const email = typeof input.email === 'string' ? normalizeEmail(input.email) : '';
-  if (!isValidEmail(email)) {
-    throw new AppError('Please provide a valid email address.', 400);
-  }
+  const email = parseValidatedEmail(input.email);
 
   const password = typeof input.password === 'string' ? input.password : '';
   if (password.length < USER_VALIDATION.MIN_PASSWORD_LENGTH) {
@@ -59,6 +81,16 @@ function validateRegistrationInput(input: RegisterUserInput): ValidatedRegistrat
   return { name, email, password };
 }
 
+function validateLoginInput(input: LoginUserInput): ValidatedLoginData {
+  const email = parseValidatedEmail(input.email);
+  const password = typeof input.password === 'string' ? input.password : '';
+  if (password.length === 0) {
+    throw new AppError('Password is required.', 400);
+  }
+
+  return { email, password };
+}
+
 function isMongoDuplicateKeyError(error: unknown): boolean {
   if (typeof error !== 'object' || error === null) {
     return false;
@@ -66,7 +98,9 @@ function isMongoDuplicateKeyError(error: unknown): boolean {
   return 'code' in error && (error as { code?: unknown }).code === 11000;
 }
 
-function toRegisteredUserDto(user: Pick<UserDocument, 'id' | '_id' | 'name' | 'email' | 'role' | 'createdAt'>): RegisteredUserDto {
+function toUserDto(
+  user: Pick<UserDocument, 'id' | '_id' | 'name' | 'email' | 'role' | 'createdAt'>,
+): RegisteredUserDto {
   return {
     id: user.id ?? String(user._id),
     name: user.name,
@@ -94,11 +128,37 @@ export async function registerUser(input: RegisterUserInput): Promise<Registered
       role: 'user',
     });
 
-    return toRegisteredUserDto(createdUser);
+    return toUserDto(createdUser);
   } catch (error) {
     if (isMongoDuplicateKeyError(error)) {
       throw new AppError('Email is already registered.', 409);
     }
     throw error;
   }
+}
+
+export async function loginUser(input: LoginUserInput): Promise<LoginResult> {
+  const { email, password } = validateLoginInput(input);
+
+  const user = await User.findOne({ email }).select('+password');
+  if (!user || !user.password) {
+    throw new AppError(INVALID_CREDENTIALS_MESSAGE, 401);
+  }
+
+  const isPasswordMatch = await bcrypt.compare(password, user.password);
+  if (!isPasswordMatch) {
+    throw new AppError(INVALID_CREDENTIALS_MESSAGE, 401);
+  }
+
+  const userDto = toUserDto(user);
+  const token = signAuthToken({
+    id: userDto.id,
+    email: userDto.email,
+    role: userDto.role,
+  });
+
+  return {
+    token,
+    user: userDto,
+  };
 }
