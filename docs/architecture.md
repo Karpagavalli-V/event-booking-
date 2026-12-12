@@ -62,13 +62,15 @@ As features are approved step by step, the codebase will grow along these clean 
 - Secrets and connection strings are injected strictly via environment variables (never committed).
 - `helmet` sets baseline HTTP security headers.
 - CORS is restricted to `CLIENT_URL`.
-- Passwords and tokens will use `bcryptjs` and `jsonwebtoken` when User Registration and Authentication are implemented in the next phase.
+- Passwords and tokens use `bcryptjs` (`10` salt rounds) and `HS256` JWTs verified by `authenticate` and `authorizeRoles`.
+- `validateStartupEnv` enforces mandatory `MONGODB_URI` and `JWT_SECRET` eagerly on server startup, and fixed-window in-memory rate limiting (`createRateLimiter`) protects `/api/auth/login` and `/api/auth/register`.
 
 ## 7. Booking Data Integrity, Transactions & Limitations
 
 - **Transactional Atomicity Across Collections**: Both ticket booking (`Event` conditional seat decrement + `Booking` document creation) and cancellation (`Booking` conditional `confirmed` -> `cancelled` transition + `Event` conditional upcoming-event seat restoration) execute inside MongoDB multi-document ACID transactions (`mongoose.startSession()` + `session.withTransaction()`).
+- **Idempotent Booking Retries**: `POST /api/events/:id/book` accepts an optional `Idempotency-Key` header backed by a partial unique compound index `{ user, event, idempotencyKey }` on `Booking` so retries after transient HTTP/network drops return the committed reservation cleanly without deducting seats twice.
+- **Administrative Integrity Guards**: `PUT /api/events/:id` preserves `availableSeats` unless an explicit atomic `seatAdjustment` delta is sent, `POST /api/events/:id/add-seats` rejects past events (`400`), and `DELETE /api/events/:id` rejects deleting events with active `confirmed` bookings (`409`).
 - **MongoDB Replica-Set Requirement**: Multi-document ACID transactions require a replica set. This matches the repository's configured **MongoDB Atlas** deployment (`MONGODB_URI=mongodb+srv://...`), and also works with a local `mongod --replSet` instance. Standalone `mongod` servers without replication are rejected explicitly with HTTP `503` rather than silently downgrading to non-atomic compensating writes.
 - **Remaining Limitations**:
-  - **No `Idempotency-Key` on Booking Requests**: If a booking transaction commits on MongoDB and a server crash or network timeout drops the HTTP `201` response, the database stays internally consistent (seats match bookings), but a client retry creates a new separate booking while seats remain. Cancellation retries are already guarded against double seat restoration via conditional status matching.
-  - **Event Deletion vs Existing Bookings**: Admin event deletion does not cascade-delete historical bookings; `GET /api/bookings/me` safely returns `event: null` when an event has been deleted, and `POST /api/bookings/:id/cancel` aborts with `404`.
-  - **Test Environment Coverage**: Automated tests validate Mongoose schemas and mock Mongoose sessions/models without a live MongoDB replica-set process; real WiredTiger write-conflict retries and replica-set abort recovery are ensured by MongoDB transaction semantics but were not exercised against a live database instance in this sandbox.
+  - **In-Memory Rate Limiter Scope**: The built-in auth rate limiter tracks buckets per process memory without external storage (suitable for single-instance/demo deployments; multi-instance horizontal scaling would require a shared store such as Redis).
+  - **Test Environment Coverage**: Automated tests validate Mongoose schemas and mock Mongoose sessions/models without a live MongoDB replica-set process; real WiredTiger write-conflict retries and replica-set abort recovery rely on MongoDB transaction semantics and should be smoke-tested against a live Atlas cluster prior to submission.

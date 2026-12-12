@@ -29,12 +29,24 @@ export async function bookEventHandler(
       tickets?: unknown;
     };
 
-    const result = await bookEventTickets(userId, getParamId(req), body.tickets);
+    const rawIdempotencyKey = req.headers['idempotency-key'];
+    const idempotencyKey = Array.isArray(rawIdempotencyKey)
+      ? rawIdempotencyKey[0]
+      : rawIdempotencyKey;
 
-    res.status(201).json({
+    const { idempotentReplay, ...data } = await bookEventTickets(
+      userId,
+      getParamId(req),
+      body.tickets,
+      idempotencyKey,
+    );
+
+    res.status(idempotentReplay ? 200 : 201).json({
       success: true,
-      message: 'Tickets booked successfully',
-      data: result,
+      message: idempotentReplay
+        ? 'Booking already confirmed (idempotent replay)'
+        : 'Tickets booked successfully',
+      data,
     });
   } catch (error) {
     next(error);

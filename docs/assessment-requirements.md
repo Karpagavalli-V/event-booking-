@@ -14,7 +14,7 @@ Build an **Event Ticket Booking System** demonstrating Incubyte Software Craftsp
 
 ## Incremental Delivery Plan
 
-> **Current Stage**: Phase 6 — **P0/P1 Quality Hardening Complete** (All core backend/frontend features implemented and verified with unit/API tests; live MongoDB Atlas and browser runtime verification remain outside the offline sandbox)
+> **Current Stage**: Phase 7 — **Future Improvements & Hardening Complete** (All core and polish features implemented and verified with unit/API tests; live MongoDB Atlas and browser runtime verification remain outside the offline sandbox)
 
 1. **Phase 0 — Project Foundation** *(Complete · `8754db7`)*
    - Monorepo structure (`client/`, `server/`, `docs/`, `prompts/`)
@@ -33,11 +33,16 @@ Build an **Event Ticket Booking System** demonstrating Incubyte Software Craftsp
    - Upgraded to MongoDB multi-document ACID transactions (`mongoose.startSession()` + `session.withTransaction()`) with explicit HTTP `503` replica-set error handling, `MyBookings` UI, and architecture limitation documentation
 6. **Phase 5 — Final Integration & Quality Review** *(Complete — Read-Only Audit)*
    - Full repository audit against assessment requirements, security, SOLID/maintainability, test coverage, and documentation drift
-7. **Phase 6 — P0/P1 Quality Hardening** *(Complete)*
+7. **Phase 6 — P0/P1 Quality Hardening** *(Complete · `60d277a`)*
    - Protected `availableSeats` from silent overwrites during `PUT /api/events/:id` metadata updates (supporting explicit atomic `seatAdjustment` deltas and preserving `POST /api/events/:id/add-seats`)
    - Added centralized malformed JSON `400` error handling without leaking parser/stack internals
    - Added out-of-band initial admin bootstrap CLI (`server/src/scripts/seedAdmin.ts` / `adminBootstrapService.ts`) using environment variables and regression tests proving ordinary users cannot escalate privileges
    - Expanded frontend validation and edge-case tests (`EventForm.test.tsx`, past-event & booking failure tests on `EventCard`) and corrected documentation drift
+8. **Phase 7 — Future Improvements & Polish** *(Complete)*
+   - Added `Idempotency-Key` support on `POST /api/events/:id/book` (partial unique compound index + duplicate-key replay handling)
+   - Added eager `MONGODB_URI` & `JWT_SECRET` startup validation (`validateStartupEnv`) and zero-dependency auth route rate limiting (`createRateLimiter`)
+   - Prevented adding seats to past events (`400`) and deleting events with active confirmed bookings (`409`)
+   - Consolidated frontend API client (`apiClient.ts` with `ApiHttpError` & automatic `401` session-expiry handling) and `TextInputField`, persisted sessions safely in `sessionStorage`, added 2-step inline delete confirmation, clearer `MyBookings` disabled labels, live expiry intervals, and client-side filter range validation
 
 ## Craftsmanship Standards
 

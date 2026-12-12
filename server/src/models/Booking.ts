@@ -11,6 +11,7 @@ export interface IBooking {
   bookedAt: Date;
   status: BookingStatus;
   cancelledAt?: Date;
+  idempotencyKey?: string;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -68,6 +69,12 @@ const bookingSchema = new Schema<IBooking>(
       type: Date,
       required: false,
     },
+    idempotencyKey: {
+      type: String,
+      required: false,
+      trim: true,
+      maxlength: [128, 'Idempotency-Key must be at most 128 characters long.'],
+    },
   },
   {
     timestamps: true,
@@ -77,6 +84,7 @@ const bookingSchema = new Schema<IBooking>(
           ret.id = String(ret._id);
           delete ret._id;
         }
+        delete ret.idempotencyKey;
         delete ret.__v;
         return ret;
       },
@@ -85,5 +93,12 @@ const bookingSchema = new Schema<IBooking>(
 );
 
 bookingSchema.index({ user: 1, bookedAt: -1 });
+bookingSchema.index(
+  { user: 1, event: 1, idempotencyKey: 1 },
+  {
+    unique: true,
+    partialFilterExpression: { idempotencyKey: { $type: 'string' } },
+  },
+);
 
 export const Booking = mongoose.model<IBooking>('Booking', bookingSchema);

@@ -76,6 +76,17 @@ export function getJwtConfig(source: NodeJS.ProcessEnv = process.env): JwtConfig
   };
 }
 
+export function validateStartupEnv(
+  source: NodeJS.ProcessEnv = process.env,
+): { env: EnvConfig; jwt: JwtConfig } {
+  const config = buildEnvConfig(source);
+  if (!config.mongodbUri) {
+    throw new Error('MONGODB_URI is required to start the server.');
+  }
+  const jwt = getJwtConfig(source);
+  return { env: config, jwt };
+}
+
 loadDotEnvFiles();
 
 export const env: EnvConfig = buildEnvConfig(process.env);

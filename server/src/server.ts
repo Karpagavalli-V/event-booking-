@@ -1,12 +1,13 @@
 import type { Server } from 'node:http';
 import app from './app';
 import { connectDatabase, disconnectDatabase } from './config/database';
-import { env } from './config/env';
+import { env, validateStartupEnv } from './config/env';
 
 let httpServer: Server | null = null;
 
 async function startServer(): Promise<void> {
   try {
+    validateStartupEnv(process.env);
     const connection = await connectDatabase();
     console.info(
       `[database] Connected to MongoDB (${connection.connection.name || 'default'})`,

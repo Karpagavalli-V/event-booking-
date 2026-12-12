@@ -253,6 +253,11 @@ describe('EventDiscovery', () => {
 
     const deleteButtons = screen.getAllByRole('button', { name: /^delete$/i });
     await user.click(deleteButtons[0]!);
+    await user.click(screen.getByRole('button', { name: /^cancel$/i }));
+    expect(deleteSpy).not.toHaveBeenCalled();
+
+    await user.click(screen.getAllByRole('button', { name: /^delete$/i })[0]!);
+    await user.click(screen.getByRole('button', { name: /confirm delete/i }));
 
     await waitFor(() => {
       expect(deleteSpy).toHaveBeenCalledWith('evt-1', 'admin-jwt-token');
@@ -353,5 +358,33 @@ describe('EventDiscovery', () => {
       expect(screen.getByRole('alert')).toHaveTextContent('Not enough available seats.');
     });
     expect(screen.getByText(/120 seats/i)).toBeInTheDocument();
+  });
+
+  it('validates inverted filter date and price ranges client-side before calling searchEvents', async () => {
+    const user = userEvent.setup();
+    vi.spyOn(eventApi, 'fetchUpcomingEvents').mockResolvedValueOnce(mockEvents);
+    const searchSpy = vi.spyOn(eventApi, 'searchEvents');
+
+    render(<EventDiscovery session={null} />);
+
+    await waitFor(() => {
+      expect(screen.getByText('Craftsmanship Summit')).toBeInTheDocument();
+    });
+
+    await user.type(screen.getByLabelText(/start date/i), '2026-12-30');
+    await user.type(screen.getByLabelText(/end date/i), '2026-12-20');
+    await user.click(screen.getByRole('button', { name: /apply filters/i }));
+
+    expect(screen.getByRole('alert')).toHaveTextContent(/start date cannot be after end date/i);
+    expect(searchSpy).not.toHaveBeenCalled();
+
+    await user.clear(screen.getByLabelText(/start date/i));
+    await user.clear(screen.getByLabelText(/end date/i));
+    await user.type(screen.getByLabelText(/min price/i), '2000');
+    await user.type(screen.getByLabelText(/max price/i), '500');
+    await user.click(screen.getByRole('button', { name: /apply filters/i }));
+
+    expect(screen.getByRole('alert')).toHaveTextContent(/min price cannot exceed max price/i);
+    expect(searchSpy).not.toHaveBeenCalled();
   });
 });

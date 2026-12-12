@@ -314,6 +314,79 @@ describe('Ticket Booking & Cancellation APIs', () => {
       expect(conflictCount).toBe(1);
       expect(sharedSeats).toBe(0);
     });
+
+    it('supports Idempotency-Key replay protection without duplicate bookings or duplicate seat deductions', async () => {
+      const token = createToken('user', userId);
+      const eventObjId = new mongoose.Types.ObjectId();
+      const existingBookingId = new mongoose.Types.ObjectId();
+
+      const badKeyRes = await request(app)
+        .post(`/api/events/${eventObjId.toString()}/book`)
+        .set('Authorization', `Bearer ${token}`)
+        .set('Idempotency-Key', 'x'.repeat(130))
+        .send({ tickets: 2 });
+      expect(badKeyRes.status).toBe(400);
+
+      jest.spyOn(Booking, 'findOne').mockResolvedValueOnce({
+        _id: existingBookingId,
+        id: existingBookingId.toString(),
+        user: userId,
+        event: eventObjId.toString(),
+        tickets: 2,
+        pricePerTicket: 1500,
+        totalPrice: 3000,
+        status: 'confirmed',
+        bookedAt: new Date('2026-12-12T09:00:00.000Z'),
+        idempotencyKey: 'idem-abc-123',
+      } as never);
+      jest
+        .spyOn(Event, 'findById')
+        .mockResolvedValueOnce(buildEventDoc({ _id: eventObjId, availableSeats: 8 }) as never);
+      const seatUpdateSpy = jest.spyOn(Event, 'findOneAndUpdate');
+      const createSpy = jest.spyOn(Booking, 'create');
+
+      const replayRes = await request(app)
+        .post(`/api/events/${eventObjId.toString()}/book`)
+        .set('Authorization', `Bearer ${token}`)
+        .set('Idempotency-Key', 'idem-abc-123')
+        .send({ tickets: 2 });
+
+      expect(replayRes.status).toBe(200);
+      expect(replayRes.body.data.booking.id).toBe(existingBookingId.toString());
+      expect(replayRes.body.data.availableSeats).toBe(8);
+      expect(seatUpdateSpy).not.toHaveBeenCalled();
+      expect(createSpy).not.toHaveBeenCalled();
+
+      jest.spyOn(Booking, 'findOne').mockResolvedValueOnce(null).mockResolvedValueOnce({
+        _id: existingBookingId,
+        id: existingBookingId.toString(),
+        user: userId,
+        event: eventObjId.toString(),
+        tickets: 2,
+        pricePerTicket: 1500,
+        totalPrice: 3000,
+        status: 'confirmed',
+        bookedAt: new Date('2026-12-12T09:00:00.000Z'),
+      } as never);
+      jest
+        .spyOn(Event, 'findOneAndUpdate')
+        .mockResolvedValueOnce(buildEventDoc({ _id: eventObjId, availableSeats: 8 }) as never);
+      jest
+        .spyOn(Booking, 'create')
+        .mockRejectedValueOnce(Object.assign(new Error('E11000 duplicate'), { code: 11000 }));
+      jest
+        .spyOn(Event, 'findById')
+        .mockResolvedValueOnce(buildEventDoc({ _id: eventObjId, availableSeats: 8 }) as never);
+
+      const raceReplayRes = await request(app)
+        .post(`/api/events/${eventObjId.toString()}/book`)
+        .set('Authorization', `Bearer ${token}`)
+        .set('Idempotency-Key', 'idem-race-999')
+        .send({ tickets: 2 });
+
+      expect(raceReplayRes.status).toBe(200);
+      expect(raceReplayRes.body.data.booking.id).toBe(existingBookingId.toString());
+    });
   });
 
   describe('GET /api/bookings/me', () => {

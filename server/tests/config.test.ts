@@ -1,6 +1,6 @@
 import mongoose from 'mongoose';
 import { connectDatabase } from '../src/config/database';
-import { buildEnvConfig } from '../src/config/env';
+import { buildEnvConfig, validateStartupEnv } from '../src/config/env';
 
 describe('Environment and Database Configuration', () => {
   it('uses sensible defaults when optional env variables are omitted', () => {
@@ -52,5 +52,20 @@ describe('Environment and Database Configuration', () => {
 
     expect(connectSpy).toHaveBeenCalledWith(uri);
     expect(result).toBe(mongoose);
+  });
+
+  it('validateStartupEnv fails eagerly when JWT_SECRET or MONGODB_URI is missing', () => {
+    expect(() => validateStartupEnv({})).toThrow(/MONGODB_URI/i);
+    expect(() =>
+      validateStartupEnv({
+        MONGODB_URI: 'mongodb+srv://user:pass@cluster.mongodb.net/events',
+      }),
+    ).toThrow(/JWT_SECRET/i);
+    expect(() =>
+      validateStartupEnv({
+        MONGODB_URI: 'mongodb+srv://user:pass@cluster.mongodb.net/events',
+        JWT_SECRET: 'strong-secret-at-least-32-chars-long',
+      }),
+    ).not.toThrow();
   });
 });

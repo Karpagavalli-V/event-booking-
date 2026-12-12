@@ -2,6 +2,7 @@ import jwt from 'jsonwebtoken';
 import mongoose from 'mongoose';
 import request from 'supertest';
 import app from '../src/app';
+import { Booking } from '../src/models/Booking';
 import { Event } from '../src/models/Event';
 
 function createToken(role: 'user' | 'admin', id = 'user-123'): string {
@@ -453,7 +454,7 @@ describe('Event Management & Discovery API (/api/events)', () => {
   });
 
   describe('DELETE /api/events/:id', () => {
-    it('enforces auth (401/403), validates ID (400), handles missing (404), and deletes for admin (200)', async () => {
+    it('enforces auth (401/403), validates ID (400), handles missing (404), blocks active bookings (409), and deletes for admin (200)', async () => {
       const id = new mongoose.Types.ObjectId().toString();
 
       expect((await request(app).delete(`/api/events/${id}`)).status).toBe(401);
@@ -474,6 +475,18 @@ describe('Event Management & Discovery API (/api/events)', () => {
         ).status,
       ).toBe(400);
 
+      jest
+        .spyOn(Booking, 'findOne')
+        .mockResolvedValueOnce({ _id: new mongoose.Types.ObjectId(), status: 'confirmed' } as never);
+      const deleteSpy = jest.spyOn(Event, 'findByIdAndDelete');
+      const activeBookingRes = await request(app)
+        .delete(`/api/events/${id}`)
+        .set('Authorization', `Bearer ${adminToken}`);
+      expect(activeBookingRes.status).toBe(409);
+      expect(activeBookingRes.body.message).toMatch(/active confirmed bookings/i);
+      expect(deleteSpy).not.toHaveBeenCalled();
+
+      jest.spyOn(Booking, 'findOne').mockResolvedValueOnce(null);
       jest.spyOn(Event, 'findByIdAndDelete').mockResolvedValueOnce(null);
       expect(
         (
@@ -483,6 +496,7 @@ describe('Event Management & Discovery API (/api/events)', () => {
         ).status,
       ).toBe(404);
 
+      jest.spyOn(Booking, 'findOne').mockResolvedValueOnce(null);
       jest.spyOn(Event, 'findByIdAndDelete').mockResolvedValueOnce(buildEventDoc() as never);
       const deleteRes = await request(app)
         .delete(`/api/events/${id}`)
@@ -530,20 +544,32 @@ describe('Event Management & Discovery API (/api/events)', () => {
       }
     });
 
-    it('increments availableSeats atomically for valid positive integer and returns 404 if missing', async () => {
+    it('increments availableSeats atomically for upcoming events, rejects past events (400), and returns 404 if missing', async () => {
       const adminToken = createToken('admin');
       const id = new mongoose.Types.ObjectId();
 
-      jest.spyOn(Event, 'findByIdAndUpdate').mockResolvedValueOnce(null);
+      jest.spyOn(Event, 'findOneAndUpdate').mockResolvedValueOnce(null);
+      jest.spyOn(Event, 'findById').mockResolvedValueOnce(null);
       const notFoundRes = await request(app)
         .post(`/api/events/${id.toString()}/add-seats`)
         .set('Authorization', `Bearer ${adminToken}`)
         .send({ seats: 50 });
       expect(notFoundRes.status).toBe(404);
 
+      jest.spyOn(Event, 'findOneAndUpdate').mockResolvedValueOnce(null);
+      jest
+        .spyOn(Event, 'findById')
+        .mockResolvedValueOnce(buildEventDoc({ _id: id, dateTime: new Date(Date.now() - 60_000) }) as never);
+      const pastRes = await request(app)
+        .post(`/api/events/${id.toString()}/add-seats`)
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({ seats: 50 });
+      expect(pastRes.status).toBe(400);
+      expect(pastRes.body.message).toMatch(/past event/i);
+
       const updatedDoc = buildEventDoc({ _id: id, id: id.toString(), availableSeats: 170 });
       const updateSpy = jest
-        .spyOn(Event, 'findByIdAndUpdate')
+        .spyOn(Event, 'findOneAndUpdate')
         .mockResolvedValueOnce(updatedDoc as never);
 
       const successRes = await request(app)
@@ -553,7 +579,10 @@ describe('Event Management & Discovery API (/api/events)', () => {
 
       expect(successRes.status).toBe(200);
       expect(updateSpy).toHaveBeenCalledWith(
-        id.toString(),
+        {
+          _id: id.toString(),
+          dateTime: { $gt: expect.any(Date) },
+        },
         { $inc: { availableSeats: 50 } },
         { new: true, runValidators: true },
       );

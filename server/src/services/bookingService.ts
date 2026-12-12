@@ -2,7 +2,11 @@ import mongoose, { type ClientSession } from 'mongoose';
 import { AppError } from '../middleware/errorHandler';
 import { Booking, type BookingStatus } from '../models/Booking';
 import { Event } from '../models/Event';
-import { assertPositiveInteger, assertValidObjectId } from '../utils/validation';
+import {
+  assertPositiveInteger,
+  assertValidObjectId,
+  isMongoDuplicateKeyError,
+} from '../utils/validation';
 
 /**
  * Concurrency, Crash-Safety & MongoDB Deployment Requirements:
@@ -50,6 +54,7 @@ export interface BookingWithEventDto extends BookingDto {
 export interface BookTicketsResult {
   booking: BookingDto;
   availableSeats: number;
+  idempotentReplay?: boolean;
 }
 
 export interface CancelBookingResult {
@@ -176,10 +181,25 @@ async function runInTransaction<T>(
   }
 }
 
+function parseOptionalIdempotencyKey(rawKey: unknown): string | undefined {
+  if (rawKey === undefined) {
+    return undefined;
+  }
+  if (typeof rawKey !== 'string') {
+    throw new AppError('Idempotency-Key must be a non-empty string up to 128 characters.', 400);
+  }
+  const trimmed = rawKey.trim();
+  if (trimmed.length === 0 || trimmed.length > 128) {
+    throw new AppError('Idempotency-Key must be a non-empty string up to 128 characters.', 400);
+  }
+  return trimmed;
+}
+
 export async function bookEventTickets(
   userId: string,
   eventId: string,
   rawTickets: unknown,
+  rawIdempotencyKey?: unknown,
 ): Promise<BookTicketsResult> {
   assertValidObjectId(userId, 'Authentication required.', 401);
   assertValidObjectId(eventId, 'Invalid event ID.', 400);
@@ -188,57 +208,94 @@ export async function bookEventTickets(
     rawTickets,
     'Tickets must be a positive whole number.',
   );
+  const idempotencyKey = parseOptionalIdempotencyKey(rawIdempotencyKey);
 
-  return runInTransaction(async (session) => {
-    const now = new Date();
-    const reservedEvent = await Event.findOneAndUpdate(
-      {
-        _id: eventId,
-        dateTime: { $gt: now },
-        availableSeats: { $gte: tickets },
-      },
-      { $inc: { availableSeats: -tickets } },
-      { new: true, runValidators: true, session },
-    );
-
-    if (!reservedEvent) {
-      const existingEvent = await Event.findById(eventId, null, { session });
-      if (!existingEvent) {
-        throw new AppError('Event not found.', 404);
+  try {
+    return await runInTransaction(async (session) => {
+      if (idempotencyKey) {
+        const existingBooking = await Booking.findOne(
+          { user: userId, event: eventId, idempotencyKey },
+          null,
+          { session },
+        );
+        if (existingBooking) {
+          const currentEvent = await Event.findById(eventId, null, { session });
+          return {
+            booking: toBookingDto(existingBooking),
+            availableSeats: currentEvent?.availableSeats ?? 0,
+            idempotentReplay: true,
+          };
+        }
       }
-      if (new Date(existingEvent.dateTime).getTime() <= now.getTime()) {
-        throw new AppError('Cannot book tickets for a past event.', 400);
-      }
-      throw new AppError('Not enough available seats.', 409);
-    }
 
-    const pricePerTicket = reservedEvent.price;
-    const totalPrice = roundCurrency(tickets * pricePerTicket);
-
-    const [createdBooking] = await Booking.create(
-      [
+      const now = new Date();
+      const reservedEvent = await Event.findOneAndUpdate(
         {
-          user: userId,
-          event: eventId,
-          tickets,
-          pricePerTicket,
-          totalPrice,
-          bookedAt: new Date(),
-          status: 'confirmed',
+          _id: eventId,
+          dateTime: { $gt: now },
+          availableSeats: { $gte: tickets },
         },
-      ],
-      { session },
-    );
+        { $inc: { availableSeats: -tickets } },
+        { new: true, runValidators: true, session },
+      );
 
-    if (!createdBooking) {
-      throw new AppError('Failed to persist booking record.', 500);
+      if (!reservedEvent) {
+        const existingEvent = await Event.findById(eventId, null, { session });
+        if (!existingEvent) {
+          throw new AppError('Event not found.', 404);
+        }
+        if (new Date(existingEvent.dateTime).getTime() <= now.getTime()) {
+          throw new AppError('Cannot book tickets for a past event.', 400);
+        }
+        throw new AppError('Not enough available seats.', 409);
+      }
+
+      const pricePerTicket = reservedEvent.price;
+      const totalPrice = roundCurrency(tickets * pricePerTicket);
+
+      const [createdBooking] = await Booking.create(
+        [
+          {
+            user: userId,
+            event: eventId,
+            tickets,
+            pricePerTicket,
+            totalPrice,
+            bookedAt: new Date(),
+            status: 'confirmed',
+            ...(idempotencyKey ? { idempotencyKey } : {}),
+          },
+        ],
+        { session },
+      );
+
+      if (!createdBooking) {
+        throw new AppError('Failed to persist booking record.', 500);
+      }
+
+      return {
+        booking: toBookingDto(createdBooking),
+        availableSeats: reservedEvent.availableSeats,
+      };
+    });
+  } catch (error) {
+    if (idempotencyKey && isMongoDuplicateKeyError(error)) {
+      const existingBooking = await Booking.findOne({
+        user: userId,
+        event: eventId,
+        idempotencyKey,
+      });
+      if (existingBooking) {
+        const currentEvent = await Event.findById(eventId);
+        return {
+          booking: toBookingDto(existingBooking),
+          availableSeats: currentEvent?.availableSeats ?? 0,
+          idempotentReplay: true,
+        };
+      }
     }
-
-    return {
-      booking: toBookingDto(createdBooking),
-      availableSeats: reservedEvent.availableSeats,
-    };
-  });
+    throw error;
+  }
 }
 
 export async function getUserBookings(userId: string): Promise<BookingWithEventDto[]> {

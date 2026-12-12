@@ -29,9 +29,14 @@ export function EventFilters({
   return (
     <form
       onSubmit={handleSubmit}
-      className="rounded-xl border border-slate-800 bg-slate-900/70 p-4 shadow-sm"
+      className="rounded-2xl border border-white/10 bg-slate-900/65 p-5 shadow-lg backdrop-blur-md"
     >
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+      <div className="mb-3.5 flex items-center justify-between gap-2">
+        <span className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+          Search &amp; Filter Events
+        </span>
+      </div>
+      <div className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
         <TextInputField
           id="filter-search"
           label="Search Events"
@@ -82,11 +87,11 @@ export function EventFilters({
         />
       </div>
 
-      <div className="mt-4 flex flex-wrap gap-2">
+      <div className="mt-4 flex flex-wrap gap-2.5">
         <button
           type="submit"
           disabled={isLoading}
-          className="rounded-lg bg-emerald-500 px-4 py-2 text-sm font-semibold text-slate-950 transition hover:bg-emerald-400 disabled:cursor-not-allowed disabled:opacity-60"
+          className="rounded-xl bg-gradient-to-r from-emerald-400 to-teal-400 px-4 py-2 text-sm font-semibold text-slate-950 shadow-md shadow-emerald-500/20 transition hover:from-emerald-300 hover:to-teal-300 disabled:cursor-not-allowed disabled:opacity-60"
         >
           Apply Filters
         </button>
@@ -94,7 +99,7 @@ export function EventFilters({
           type="button"
           onClick={onReset}
           disabled={isLoading}
-          className="rounded-lg border border-slate-700 bg-slate-800 px-4 py-2 text-sm font-medium text-slate-200 transition hover:bg-slate-700 disabled:cursor-not-allowed disabled:opacity-60"
+          className="rounded-xl border border-white/15 bg-slate-800/80 px-4 py-2 text-sm font-medium text-slate-200 transition hover:border-white/30 hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-60"
         >
           Reset Filters
         </button>

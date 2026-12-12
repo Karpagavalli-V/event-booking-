@@ -66,4 +66,19 @@ describe('Booking Model Schema', () => {
     });
     expect(zeroTickets.validateSync()?.errors.tickets).toBeDefined();
   });
+
+  it('stores optional idempotencyKey and excludes it cleanly when omitted', () => {
+    const withKey = new Booking({
+      user: new mongoose.Types.ObjectId(),
+      event: new mongoose.Types.ObjectId(),
+      tickets: 1,
+      pricePerTicket: 200,
+      totalPrice: 200,
+      idempotencyKey: '  req-uuid-123  ',
+    });
+    expect(withKey.validateSync()).toBeUndefined();
+    expect(withKey.idempotencyKey).toBe('req-uuid-123');
+    const json = withKey.toJSON() as unknown as Record<string, unknown>;
+    expect(json.idempotencyKey).toBeUndefined();
+  });
 });

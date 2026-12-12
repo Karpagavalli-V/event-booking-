@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import type { EventItem } from '../services/eventApi';
 import { formatDateTime, formatInr } from '../utils/format';
 
@@ -21,14 +21,22 @@ export function EventCard({
   onDelete,
   onAddSeats,
 }: EventCardProps) {
-  const [renderedAt] = useState(() => Date.now());
+  const [referenceTime, setReferenceTime] = useState(() => Date.now());
   const [ticketsInput, setTicketsInput] = useState('1');
   const [seatsInput, setSeatsInput] = useState('');
   const [cardError, setCardError] = useState<string | null>(null);
   const [isBusy, setIsBusy] = useState(false);
+  const [isConfirmingDelete, setIsConfirmingDelete] = useState(false);
+
+  useEffect(() => {
+    const timer = setInterval(() => {
+      setReferenceTime(Date.now());
+    }, 60_000);
+    return () => clearInterval(timer);
+  }, []);
 
   const parsedTickets = Number(ticketsInput);
-  const isPastEvent = new Date(event.dateTime).getTime() <= renderedAt;
+  const isPastEvent = new Date(event.dateTime).getTime() <= referenceTime;
   const isValidTicketCount =
     ticketsInput.trim() !== '' &&
     Number.isInteger(parsedTickets) &&
@@ -89,24 +97,38 @@ export function EventCard({
     }
   }
 
+  const isLowSeats = !isPastEvent && event.availableSeats > 0 && event.availableSeats <= 10;
+
   return (
-    <article className="flex flex-col justify-between rounded-xl border border-slate-800 bg-slate-900/75 p-5 shadow-md transition hover:border-slate-700">
+    <article className="group relative flex flex-col justify-between overflow-hidden rounded-2xl border border-white/10 bg-slate-900/75 p-5 shadow-xl shadow-black/25 backdrop-blur-sm transition duration-200 hover:-translate-y-0.5 hover:border-emerald-400/35 hover:shadow-emerald-950/30">
+      <div
+        aria-hidden="true"
+        className={`absolute inset-x-0 top-0 h-1 ${
+          isPastEvent || event.availableSeats <= 0
+            ? 'bg-slate-700'
+            : isLowSeats
+              ? 'bg-gradient-to-r from-amber-400 to-orange-400'
+              : 'bg-gradient-to-r from-emerald-400 to-teal-400'
+        }`}
+      />
       <div>
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="rounded bg-slate-800 px-2 py-0.5 font-mono text-xs text-slate-300">
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+          <span className="rounded-md border border-white/10 bg-slate-950/80 px-2 py-0.5 font-mono text-[11px] font-medium text-slate-300">
             {event.eventCode}
           </span>
-          <span className="rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-0.5 text-xs font-medium text-emerald-300">
+          <span className="rounded-full border border-emerald-400/25 bg-emerald-400/10 px-2.5 py-0.5 text-xs font-semibold text-emerald-300">
             {event.category}
           </span>
         </div>
 
-        <h3 className="mt-3 text-lg font-semibold text-white">{event.name}</h3>
+        <h3 className="mt-3 text-lg font-bold tracking-tight text-white transition group-hover:text-emerald-200">
+          {event.name}
+        </h3>
 
-        <dl className="mt-3 space-y-1.5 text-sm text-slate-300">
+        <dl className="mt-3.5 space-y-2 rounded-xl border border-white/5 bg-slate-950/50 p-3 text-sm text-slate-300">
           <div className="flex justify-between gap-2">
             <dt className="text-slate-400">Venue</dt>
-            <dd className="text-right font-medium text-slate-200">{event.venue}</dd>
+            <dd className="text-right font-medium text-slate-100">{event.venue}</dd>
           </div>
           <div className="flex justify-between gap-2">
             <dt className="text-slate-400">Date</dt>
@@ -114,20 +136,30 @@ export function EventCard({
           </div>
           <div className="flex justify-between gap-2">
             <dt className="text-slate-400">Price</dt>
-            <dd className="text-right font-semibold text-emerald-300">
+            <dd className="text-right font-bold text-emerald-300">
               {formatInr(event.price)}
             </dd>
           </div>
-          <div className="flex justify-between gap-2">
+          <div className="flex items-center justify-between gap-2 border-t border-white/5 pt-2">
             <dt className="text-slate-400">Availability</dt>
-            <dd className="text-right font-medium text-slate-100">
+            <dd className="flex items-center gap-1.5 text-right font-semibold text-slate-100">
+              <span
+                aria-hidden="true"
+                className={`h-2 w-2 rounded-full ${
+                  event.availableSeats <= 0
+                    ? 'bg-rose-400'
+                    : isLowSeats
+                      ? 'bg-amber-400 animate-pulse'
+                      : 'bg-emerald-400'
+                }`}
+              />
               {event.availableSeats} seats
             </dd>
           </div>
         </dl>
       </div>
 
-      <div className="mt-4 border-t border-slate-800 pt-4 space-y-3">
+      <div className="mt-4 border-t border-dashed border-slate-700/80 pt-4 space-y-3">
         {cardError ? (
           <div
             role="alert"
@@ -181,7 +213,7 @@ export function EventCard({
               event.availableSeats <= 0 ||
               !isValidTicketCount
             }
-            className="w-full rounded-lg bg-emerald-500 px-3 py-2 text-xs font-semibold text-slate-950 transition hover:bg-emerald-400 disabled:cursor-not-allowed disabled:opacity-50"
+            className="w-full rounded-xl bg-gradient-to-r from-emerald-400 to-teal-400 px-3 py-2.5 text-xs font-bold text-slate-950 shadow-md shadow-emerald-500/20 transition hover:from-emerald-300 hover:to-teal-300 disabled:cursor-not-allowed disabled:bg-none disabled:bg-slate-800 disabled:text-slate-400 disabled:shadow-none"
           >
             {isPastEvent
               ? 'Event Started — Booking Closed'
@@ -222,24 +254,45 @@ export function EventCard({
               </button>
             </form>
 
-            <div className="flex gap-2">
-              <button
-                type="button"
-                disabled={isBusy}
-                onClick={() => onEdit(event)}
-                className="flex-1 rounded-lg border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs font-semibold text-slate-200 transition hover:bg-slate-700 disabled:opacity-60"
-              >
-                Edit
-              </button>
-              <button
-                type="button"
-                disabled={isBusy}
-                onClick={handleDelete}
-                className="flex-1 rounded-lg border border-rose-500/40 bg-rose-500/10 px-3 py-1.5 text-xs font-semibold text-rose-200 transition hover:bg-rose-500/20 disabled:opacity-60"
-              >
-                Delete
-              </button>
-            </div>
+            {isConfirmingDelete ? (
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  disabled={isBusy}
+                  onClick={handleDelete}
+                  className="flex-1 rounded-lg bg-rose-600 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-rose-500 disabled:opacity-60"
+                >
+                  {isBusy ? 'Deleting...' : 'Confirm Delete'}
+                </button>
+                <button
+                  type="button"
+                  disabled={isBusy}
+                  onClick={() => setIsConfirmingDelete(false)}
+                  className="flex-1 rounded-lg border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs font-semibold text-slate-200 transition hover:bg-slate-700 disabled:opacity-60"
+                >
+                  Cancel
+                </button>
+              </div>
+            ) : (
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  disabled={isBusy}
+                  onClick={() => onEdit(event)}
+                  className="flex-1 rounded-lg border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs font-semibold text-slate-200 transition hover:bg-slate-700 disabled:opacity-60"
+                >
+                  Edit
+                </button>
+                <button
+                  type="button"
+                  disabled={isBusy}
+                  onClick={() => setIsConfirmingDelete(true)}
+                  className="flex-1 rounded-lg border border-rose-500/40 bg-rose-500/10 px-3 py-1.5 text-xs font-semibold text-rose-200 transition hover:bg-rose-500/20 disabled:opacity-60"
+                >
+                  Delete
+                </button>
+              </div>
+            )}
           </div>
         ) : null}
       </div>

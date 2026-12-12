@@ -120,4 +120,29 @@ describe('bookingApi', () => {
       'Booking is already cancelled.',
     );
   });
+
+  it('includes Idempotency-Key header when provided to bookEventTickets', async () => {
+    const fetchMock = vi.fn().mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          success: true,
+          data: { booking: sampleBooking, availableSeats: 118 },
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      ),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+
+    await bookEventTickets('evt-1', 2, 'user-jwt', 'idem-uuid-001');
+
+    expect(fetchMock).toHaveBeenCalledWith('http://localhost:5000/api/events/evt-1/book', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: 'Bearer user-jwt',
+        'Idempotency-Key': 'idem-uuid-001',
+      },
+      body: JSON.stringify({ tickets: 2 }),
+    });
+  });
 });

@@ -151,12 +151,21 @@ export function EventForm({ editingEvent, onSubmitEvent, onCancelEdit }: EventFo
     <form
       onSubmit={handleSubmit}
       noValidate
-      className="rounded-xl border border-emerald-500/30 bg-slate-900/80 p-5 shadow-md"
+      className="relative overflow-hidden rounded-2xl border border-amber-400/25 bg-slate-900/75 p-5 shadow-xl backdrop-blur-md"
     >
-      <div className="flex items-center justify-between gap-3">
-        <h3 className="text-base font-semibold text-white">
-          {editingEvent ? 'Edit Event' : 'Create Event'}
-        </h3>
+      <div
+        aria-hidden="true"
+        className="absolute inset-x-0 top-0 h-0.5 bg-gradient-to-r from-amber-400 via-emerald-400 to-teal-400"
+      />
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-2.5">
+          <span className="rounded-full border border-amber-400/30 bg-amber-400/10 px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-wider text-amber-300">
+            Admin Studio
+          </span>
+          <h3 className="text-base font-bold text-white">
+            {editingEvent ? 'Edit Event' : 'Create Event'}
+          </h3>
+        </div>
         {editingEvent ? (
           <button
             type="button"
@@ -254,7 +263,7 @@ export function EventForm({ editingEvent, onSubmitEvent, onCancelEdit }: EventFo
           <button
             type="submit"
             disabled={isSubmitting}
-            className="w-full rounded-lg bg-emerald-500 px-4 py-2 text-sm font-semibold text-slate-950 transition hover:bg-emerald-400 disabled:cursor-not-allowed disabled:opacity-60"
+            className="w-full rounded-xl bg-gradient-to-r from-emerald-400 to-teal-400 px-4 py-2 text-sm font-semibold text-slate-950 shadow-md shadow-emerald-500/20 transition hover:from-emerald-300 hover:to-teal-300 disabled:cursor-not-allowed disabled:opacity-60"
           >
             {isSubmitting
               ? 'Saving...'

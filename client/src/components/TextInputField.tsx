@@ -1,7 +1,9 @@
 interface TextInputFieldProps {
   id: string;
+  name?: string;
   label: string;
-  type: 'text' | 'number' | 'date' | 'datetime-local';
+  type: 'text' | 'email' | 'password' | 'number' | 'date' | 'datetime-local';
+  autoComplete?: string;
   value: string;
   onChange: (value: string) => void;
   placeholder?: string;
@@ -12,8 +14,10 @@ interface TextInputFieldProps {
 
 export function TextInputField({
   id,
+  name,
   label,
   type,
+  autoComplete,
   value,
   onChange,
   placeholder,
@@ -28,7 +32,9 @@ export function TextInputField({
       </label>
       <input
         id={id}
+        name={name}
         type={type}
+        autoComplete={autoComplete}
         value={value}
         min={min}
         step={step}

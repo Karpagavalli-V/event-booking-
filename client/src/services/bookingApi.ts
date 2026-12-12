@@ -1,4 +1,4 @@
-import { clientEnv } from '../config/env';
+import { requestApi } from './apiClient';
 
 export type BookingStatus = 'confirmed' | 'cancelled';
 
@@ -36,75 +36,50 @@ export interface CancelBookingResult {
   availableSeats: number;
 }
 
-interface ApiEnvelope<T> {
-  success: boolean;
-  message?: string;
-  data?: T;
-}
-
-async function parseJsonSafely<T>(response: Response): Promise<T | null> {
-  try {
-    return (await response.json()) as T;
-  } catch {
-    return null;
-  }
-}
-
-async function requestBookingApi<TData>(
-  path: string,
-  options: {
-    method: 'GET' | 'POST';
-    token: string;
-    body?: unknown;
-  },
-  defaultErrorMessage: string,
-): Promise<TData> {
-  const response = await fetch(`${clientEnv.apiBaseUrl}${path}`, {
-    method: options.method,
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${options.token}`,
-    },
-    ...(options.body !== undefined ? { body: JSON.stringify(options.body) } : {}),
-  });
-
-  const payload = await parseJsonSafely<ApiEnvelope<TData>>(response);
-
-  if (!response.ok || !payload?.success || !payload.data) {
-    throw new Error(payload?.message || defaultErrorMessage);
-  }
-
-  return payload.data;
-}
-
 export async function bookEventTickets(
   eventId: string,
   tickets: number,
   token: string,
+  idempotencyKey?: string,
 ): Promise<BookTicketsResult> {
-  return requestBookingApi<BookTicketsResult>(
+  const data = await requestApi<BookTicketsResult>(
     `/events/${eventId}/book`,
-    { method: 'POST', token, body: { tickets } },
+    {
+      method: 'POST',
+      token,
+      body: { tickets },
+      ...(idempotencyKey ? { headers: { 'Idempotency-Key': idempotencyKey } } : {}),
+    },
     'Failed to book tickets.',
   );
+
+  if (!data) {
+    throw new Error('Failed to book tickets.');
+  }
+  return data;
 }
 
 export async function fetchMyBookings(token: string): Promise<BookingItem[]> {
-  const data = await requestBookingApi<{ bookings?: BookingItem[] }>(
+  const data = await requestApi<{ bookings?: BookingItem[] }>(
     '/bookings/me',
     { method: 'GET', token },
     'Failed to load bookings.',
   );
-  return data.bookings ?? [];
+  return data?.bookings ?? [];
 }
 
 export async function cancelBooking(
   bookingId: string,
   token: string,
 ): Promise<CancelBookingResult> {
-  return requestBookingApi<CancelBookingResult>(
+  const data = await requestApi<CancelBookingResult>(
     `/bookings/${bookingId}/cancel`,
     { method: 'POST', token },
     'Failed to cancel booking.',
   );
+
+  if (!data) {
+    throw new Error('Failed to cancel booking.');
+  }
+  return data;
 }

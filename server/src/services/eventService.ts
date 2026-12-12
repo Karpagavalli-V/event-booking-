@@ -1,4 +1,5 @@
 import { AppError } from '../middleware/errorHandler';
+import { Booking } from '../models/Booking';
 import { Event, type EventDocument } from '../models/Event';
 import {
   assertPositiveInteger,
@@ -454,6 +455,12 @@ export async function updateEvent(id: string, input: EventInput): Promise<EventD
 
 export async function deleteEvent(id: string): Promise<void> {
   assertValidObjectId(id, 'Invalid event ID.');
+
+  const activeBooking = await Booking.findOne({ event: id, status: 'confirmed' });
+  if (activeBooking) {
+    throw new AppError('Cannot delete an event with active confirmed bookings.', 409);
+  }
+
   const deleted = await Event.findByIdAndDelete(id);
   if (!deleted) {
     throw new AppError('Event not found.', 404);
@@ -464,15 +471,20 @@ export async function addEventSeats(id: string, rawSeats: unknown): Promise<Even
   assertValidObjectId(id, 'Invalid event ID.');
 
   const seats = assertPositiveInteger(rawSeats, 'Seats must be a positive whole number.');
+  const now = new Date();
 
-  const updated = await Event.findByIdAndUpdate(
-    id,
+  const updated = await Event.findOneAndUpdate(
+    { _id: id, dateTime: { $gt: now } },
     { $inc: { availableSeats: seats } },
     { new: true, runValidators: true },
   );
 
   if (!updated) {
-    throw new AppError('Event not found.', 404);
+    const existing = await Event.findById(id);
+    if (!existing) {
+      throw new AppError('Event not found.', 404);
+    }
+    throw new AppError('Cannot add seats to a past event.', 400);
   }
 
   return toEventDto(updated);

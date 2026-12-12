@@ -124,12 +124,13 @@ npm --prefix client run build
 
 I used **Antigravity** as a human-in-the-loop coding and architectural assistant across all phases of the project, retaining decision authority, code review, security inspection, and final Git control.
 
-### How AI Was Used Across Phases (0–6)
+### How AI Was Used Across Phases (0–7)
 - **Phase 0 (Foundation)**: Assisted in designing the monorepo layout (`client/`, `server/`, `docs/`, `prompts/`), strict TypeScript configs, Express/Mongoose/Tailwind setup, test harnesses, and prompt-preservation guidelines.
 - **Phases 1–2 (Registration, Login & JWT)**: Guided TDD implementation of user validation, `bcryptjs` hashing, `role: 'user'` enforcement, generic `401` login responses, `HS256` JWT issuance/verification (enforcing mandatory `JWT_SECRET` and `exp` claims), and accessible `RegisterForm`/`LoginForm` UIs.
 - **Phase 3 (Event Management & Discovery)**: Supported strict TDD for admin RBAC CRUD routes, unique `eventCode` `409` handling, UTC-consistent date/price filtering, atomic `add-seats`, and responsive `EventDiscovery` cards/filters.
 - **Phase 4 (Ticket Booking, Cancellation & Consistency Review)**: Implemented `Booking` modeling, concurrent conditional booking/cancellation APIs, `MyBookings` UI, and upgraded cross-collection writes from compensating rollback to MongoDB multi-document ACID transactions (`mongoose.startSession()` + `session.withTransaction()`), explicitly documenting the replica-set requirement and remaining distributed limitations.
 - **Phases 5–6 (Audit & P0/P1 Hardening)**: Conducted a structured read-only integration audit and applied TDD fixes for `PUT /api/events/:id` seat protection (`seatAdjustment`), malformed JSON `400` responses, secure out-of-band `seed:admin` bootstrapping, missing edge-case tests, and documentation alignment.
+- **Phase 7 (Future Improvements & Polish)**: Added `Idempotency-Key` booking replay protection, eager startup env validation (`validateStartupEnv`), in-memory auth rate limiting, past-event `add-seats` and active-booking delete guards, DRY frontend `apiClient.ts` / `TextInputField` cleanup, `sessionStorage` + auto `401` expiry sign-out, 2-step delete confirmation, clearer `MyBookings` disabled labels, and client-side filter range checks.
 
 ### How I Verified & Controlled Output
 - Directed strict **Red → Green → Refactor** execution and reviewed diffs before running `npm run typecheck`, `npm run lint:client`, `npm run build`, and `npm test` after changes.

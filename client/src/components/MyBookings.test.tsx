@@ -125,13 +125,15 @@ describe('MyBookings', () => {
     expect(screen.getByText('EVT-TECH-01')).toBeInTheDocument();
     expect(screen.getByText(/3,000|3000/)).toBeInTheDocument();
 
-    const cancelButtons = screen.getAllByRole('button', { name: /cancel booking/i });
-    expect(cancelButtons).toHaveLength(3);
-    expect(cancelButtons[0]).toBeEnabled();
-    expect(cancelButtons[1]).toBeDisabled();
-    expect(cancelButtons[2]).toBeDisabled();
+    const activeCancelBtn = screen.getByRole('button', { name: /^cancel booking$/i });
+    const cancelledBtn = screen.getByRole('button', { name: /already cancelled/i });
+    const pastEventBtn = screen.getByRole('button', { name: /event started/i });
 
-    await user.click(cancelButtons[0]!);
+    expect(activeCancelBtn).toBeEnabled();
+    expect(cancelledBtn).toBeDisabled();
+    expect(pastEventBtn).toBeDisabled();
+
+    await user.click(activeCancelBtn);
 
     await waitFor(() => {
       expect(cancelSpy).toHaveBeenCalledWith('bkg-1', 'user-jwt');
@@ -139,7 +141,7 @@ describe('MyBookings', () => {
 
     expect(screen.getByRole('status')).toHaveTextContent(/cancelled/i);
     expect(onBookingCancelled).toHaveBeenCalledWith('evt-1', 120);
-    expect(screen.getAllByRole('button', { name: /cancel booking/i })[0]).toBeDisabled();
+    expect(screen.getAllByRole('button', { name: /already cancelled/i })).toHaveLength(2);
   });
 
   it('shows error alert if cancellation request fails', async () => {
