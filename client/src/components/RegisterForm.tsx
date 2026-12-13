@@ -1,6 +1,9 @@
 import { useState, type FormEvent } from 'react';
 import { registerUser, type RegisteredUser } from '../services/authApi';
+import { MOTION_VARIANTS } from '../utils/motion';
+import { playUiSound } from '../utils/sound';
 import { TextInputField } from './TextInputField';
+import { Button } from './ui/Button';
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -39,6 +42,7 @@ export function RegisterForm() {
 
     const validationError = validateFields(name, email, password);
     if (validationError) {
+      playUiSound('error');
       setErrorMessage(validationError);
       return;
     }
@@ -51,6 +55,7 @@ export function RegisterForm() {
         password,
       });
       setRegisteredUser(createdUser);
+      playUiSound('success');
       setName('');
       setEmail('');
       setPassword('');
@@ -60,6 +65,7 @@ export function RegisterForm() {
           ? error.message
           : 'Registration failed. Please try again.';
       setErrorMessage(message);
+      playUiSound('error');
     } finally {
       setIsSubmitting(false);
     }
@@ -70,7 +76,7 @@ export function RegisterForm() {
       {errorMessage ? (
         <div
           role="alert"
-          className="rounded-lg border border-rose-500/40 bg-rose-500/10 px-4 py-3 text-sm text-rose-200"
+          className={`${MOTION_VARIANTS.fadeUp} rounded-xl border border-red-500/35 bg-red-500/10 px-4 py-3 text-sm text-red-200`}
         >
           {errorMessage}
         </div>
@@ -79,10 +85,10 @@ export function RegisterForm() {
       {registeredUser ? (
         <div
           role="status"
-          className="rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-200"
+          className={`${MOTION_VARIANTS.fadeUp} rounded-xl border border-emerald-500/35 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-200`}
         >
           Account created for <span className="font-semibold">{registeredUser.name}</span> (
-          {registeredUser.email}).
+          {registeredUser.email}). You can sign in now.
         </div>
       ) : null}
 
@@ -119,13 +125,16 @@ export function RegisterForm() {
         onChange={setPassword}
       />
 
-      <button
+      <Button
         type="submit"
+        variant="primary"
+        size="lg"
+        magnetic={!isSubmitting}
         disabled={isSubmitting}
-        className="w-full rounded-xl bg-gradient-to-r from-emerald-400 to-teal-400 px-4 py-2.5 text-sm font-semibold text-slate-950 shadow-lg shadow-emerald-500/20 transition hover:from-emerald-300 hover:to-teal-300 disabled:cursor-not-allowed disabled:opacity-60"
+        className={`w-full ${isSubmitting ? 'animate-pulse' : ''}`}
       >
         {isSubmitting ? 'Creating account...' : 'Create Account'}
-      </button>
+      </Button>
     </form>
   );
 }

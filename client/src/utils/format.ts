@@ -10,5 +10,20 @@ export function formatDateTime(isoDate: string): string {
 }
 
 export function formatInr(amount: number): string {
+  if (amount === 0) {
+    return 'Free';
+  }
   return `₹${amount.toLocaleString('en-IN')}`;
+}
+
+export function formatVenueWithCity(venue: string, city?: string): string {
+  const cleanVenue = venue.trim();
+  const cleanCity = city?.trim();
+  if (!cleanCity) {
+    return cleanVenue;
+  }
+  if (cleanVenue.toLowerCase().includes(cleanCity.toLowerCase())) {
+    return cleanVenue;
+  }
+  return `${cleanVenue}, ${cleanCity}`;
 }

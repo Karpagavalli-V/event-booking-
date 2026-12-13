@@ -589,4 +589,101 @@ describe('Event Management & Discovery API (/api/events)', () => {
       expect(successRes.body.data.event.availableSeats).toBe(170);
     });
   });
+
+  describe('GET /api/events/search city filter, sorting, and optional metadata', () => {
+    it('filters by city (with or without q) and sorts by price_asc / price_desc while rejecting invalid sort', async () => {
+      const sampleEvent = buildEventDoc({
+        city: 'Chennai',
+        description: 'Live coastal tech workshop',
+        isFeatured: true,
+        isTrending: false,
+      });
+
+      const sortMock = jest
+        .fn()
+        .mockResolvedValueOnce([sampleEvent])
+        .mockResolvedValueOnce([sampleEvent]);
+      const findSpy = jest
+        .spyOn(Event, 'find')
+        .mockReturnValue({ sort: sortMock } as never);
+
+      const cityRes = await request(app)
+        .get('/api/events/search')
+        .query({ city: 'Chennai', sort: 'price_asc' });
+
+      expect(cityRes.status).toBe(200);
+      const cityFilter = (findSpy.mock.calls[0] as unknown[] | undefined)?.[0] as {
+        $or?: unknown[];
+      };
+      expect(cityFilter.$or).toHaveLength(2);
+      expect(sortMock).toHaveBeenNthCalledWith(1, { price: 1, dateTime: 1 });
+      expect(cityRes.body.data.events[0]).toEqual(
+        expect.objectContaining({
+          city: 'Chennai',
+          description: 'Live coastal tech workshop',
+          isFeatured: true,
+          isTrending: false,
+        }),
+      );
+
+      const comboRes = await request(app)
+        .get('/api/events/search')
+        .query({ q: 'Summit', city: 'Bengaluru', sort: 'price_desc' });
+
+      expect(comboRes.status).toBe(200);
+      const comboFilter = (findSpy.mock.calls[1] as unknown[] | undefined)?.[0] as {
+        $or?: unknown[];
+        $and?: Array<{ $or?: unknown[] }>;
+      };
+      expect(comboFilter.$or).toBeDefined();
+      expect(comboFilter.$and?.[0]?.$or).toHaveLength(2);
+      expect(sortMock).toHaveBeenNthCalledWith(2, { price: -1, dateTime: 1 });
+
+      const badSortRes = await request(app)
+        .get('/api/events/search')
+        .query({ sort: 'popular_fake' });
+      expect(badSortRes.status).toBe(400);
+      expect(badSortRes.body.message).toMatch(/invalid sort/i);
+    });
+
+    it('persists optional city, description, isFeatured, and isTrending cleanly on POST /api/events', async () => {
+      const adminToken = createToken('admin');
+      jest.spyOn(Event, 'findOne').mockResolvedValueOnce(null);
+      const createdDoc = buildEventDoc({
+        city: 'Hyderabad',
+        description: 'Cloud systems summit',
+        isFeatured: true,
+        isTrending: true,
+      });
+      const createSpy = jest.spyOn(Event, 'create').mockResolvedValueOnce(createdDoc as never);
+
+      const response = await request(app)
+        .post('/api/events')
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({
+          eventCode: 'EVT-HYD-99',
+          name: 'Incubyte Cloud Summit',
+          venue: 'T-Hub Hall',
+          category: 'Technology',
+          dateTime: new Date(Date.now() + 7 * 86_400_000).toISOString(),
+          price: 1500,
+          availableSeats: 120,
+          city: '  Hyderabad ',
+          description: '  Cloud systems summit  ',
+          isFeatured: true,
+          isTrending: true,
+        });
+
+      expect(response.status).toBe(201);
+      expect(createSpy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          city: 'Hyderabad',
+          description: 'Cloud systems summit',
+          isFeatured: true,
+          isTrending: true,
+        }),
+      );
+      expect(response.body.data.event.city).toBe('Hyderabad');
+    });
+  });
 });

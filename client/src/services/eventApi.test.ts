@@ -58,6 +58,8 @@ describe('eventApi', () => {
     const events = await searchEvents({
       q: 'Summit',
       category: 'Technology',
+      city: 'Bengaluru',
+      sort: 'price_asc',
       startDate: '2026-12-20',
       endDate: '2026-12-30',
       minPrice: '500',
@@ -69,6 +71,8 @@ describe('eventApi', () => {
     expect(calledUrl).toContain('http://localhost:5000/api/events/search?');
     expect(calledUrl).toContain('q=Summit');
     expect(calledUrl).toContain('category=Technology');
+    expect(calledUrl).toContain('city=Bengaluru');
+    expect(calledUrl).toContain('sort=price_asc');
     expect(calledUrl).toContain('startDate=2026-12-20');
     expect(calledUrl).toContain('endDate=2026-12-30');
     expect(calledUrl).toContain('minPrice=500');

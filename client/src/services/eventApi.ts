@@ -5,10 +5,14 @@ export interface EventItem {
   eventCode: string;
   name: string;
   venue: string;
+  city?: string;
   category: string;
+  description?: string;
   dateTime: string;
   price: number;
   availableSeats: number;
+  isFeatured?: boolean;
+  isTrending?: boolean;
   createdAt: string;
   updatedAt: string;
 }
@@ -17,25 +21,33 @@ export interface EventPayload {
   eventCode: string;
   name: string;
   venue: string;
+  city?: string;
   category: string;
+  description?: string;
   dateTime: string;
   price: number;
   availableSeats: number;
+  isFeatured?: boolean;
+  isTrending?: boolean;
 }
 
 export type EventUpdatePayload = Omit<EventPayload, 'availableSeats'> & {
   seatAdjustment?: number;
 };
 
+export type EventSortValue = 'date_asc' | 'price_asc' | 'price_desc';
+
 export interface EventSearchFilters {
   q?: string;
   name?: string;
   venue?: string;
+  city?: string;
   category?: string;
   startDate?: string;
   endDate?: string;
   minPrice?: string;
   maxPrice?: string;
+  sort?: EventSortValue | '';
 }
 
 export async function fetchUpcomingEvents(): Promise<EventItem[]> {

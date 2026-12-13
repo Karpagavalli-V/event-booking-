@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as bookingApi from '../services/bookingApi';
@@ -107,7 +107,7 @@ describe('MyBookings', () => {
     });
   });
 
-  it('renders booking details, disables invalid cancel buttons, and cancels confirmed upcoming booking', async () => {
+  it('renders booking details, requires cancellation confirmation, disables invalid cancels, and filters status tabs', async () => {
     const user = userEvent.setup();
     const onBookingCancelled = vi.fn();
     vi.spyOn(bookingApi, 'fetchMyBookings').mockResolvedValueOnce(mockBookings);
@@ -125,6 +125,15 @@ describe('MyBookings', () => {
     expect(screen.getByText('EVT-TECH-01')).toBeInTheDocument();
     expect(screen.getByText(/3,000|3000/)).toBeInTheDocument();
 
+    // Confirmed booking displays genuine View Digital Pass modal with verified QR code
+    await user.click(screen.getAllByRole('button', { name: /view digital pass/i })[0]!);
+    const passDialog = screen.getByRole('dialog', { name: /digital ticket pass/i });
+    expect(within(passDialog).getByText('bkg-1')).toBeInTheDocument();
+    expect(
+      within(passDialog).getByRole('img', { name: /verified qr pass for booking bkg-1/i }),
+    ).toBeInTheDocument();
+    await user.click(within(passDialog).getByRole('button', { name: /close digital ticket pass/i }));
+
     const activeCancelBtn = screen.getByRole('button', { name: /^cancel booking$/i });
     const cancelledBtn = screen.getByRole('button', { name: /already cancelled/i });
     const pastEventBtn = screen.getByRole('button', { name: /event started/i });
@@ -134,6 +143,13 @@ describe('MyBookings', () => {
     expect(pastEventBtn).toBeDisabled();
 
     await user.click(activeCancelBtn);
+    const confirmDialog = screen.getByRole('dialog', { name: /cancel booking/i });
+    await user.click(within(confirmDialog).getByRole('button', { name: /keep booking/i }));
+    expect(cancelSpy).not.toHaveBeenCalled();
+
+    await user.click(activeCancelBtn);
+    const confirmDialog2 = screen.getByRole('dialog', { name: /cancel booking/i });
+    await user.click(within(confirmDialog2).getByRole('button', { name: /confirm cancellation/i }));
 
     await waitFor(() => {
       expect(cancelSpy).toHaveBeenCalledWith('bkg-1', 'user-jwt');
@@ -142,6 +158,10 @@ describe('MyBookings', () => {
     expect(screen.getByRole('status')).toHaveTextContent(/cancelled/i);
     expect(onBookingCancelled).toHaveBeenCalledWith('evt-1', 120);
     expect(screen.getAllByRole('button', { name: /already cancelled/i })).toHaveLength(2);
+
+    await user.click(screen.getByRole('button', { name: /^confirmed \(1\)$/i }));
+    expect(screen.getByText('Past Meetup')).toBeInTheDocument();
+    expect(screen.queryByText('Winter Jazz Night')).not.toBeInTheDocument();
   });
 
   it('shows error alert if cancellation request fails', async () => {
@@ -157,7 +177,9 @@ describe('MyBookings', () => {
       expect(screen.getByText('Craftsmanship Summit')).toBeInTheDocument();
     });
 
-    await user.click(screen.getByRole('button', { name: /cancel booking/i }));
+    await user.click(screen.getByRole('button', { name: /^cancel booking$/i }));
+    const confirmDialog = screen.getByRole('dialog', { name: /cancel booking/i });
+    await user.click(within(confirmDialog).getByRole('button', { name: /confirm cancellation/i }));
 
     await waitFor(() => {
       expect(screen.getByRole('alert')).toHaveTextContent(

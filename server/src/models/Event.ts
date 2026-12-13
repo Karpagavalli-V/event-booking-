@@ -5,10 +5,14 @@ export interface IEvent {
   eventCode: string;
   name: string;
   venue: string;
+  city?: string;
   category: string;
+  description?: string;
   dateTime: Date;
   price: number;
   availableSeats: number;
+  isFeatured?: boolean;
+  isTrending?: boolean;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -58,6 +62,15 @@ const eventSchema = new Schema<IEvent>(
         `Venue must be at most ${EVENT_VALIDATION.MAX_VENUE_LENGTH} characters long.`,
       ],
     },
+    city: {
+      type: String,
+      required: false,
+      trim: true,
+      maxlength: [
+        EVENT_VALIDATION.MAX_CITY_LENGTH,
+        `City must be at most ${EVENT_VALIDATION.MAX_CITY_LENGTH} characters long.`,
+      ],
+    },
     category: {
       type: String,
       required: [true, 'Category is required.'],
@@ -69,6 +82,15 @@ const eventSchema = new Schema<IEvent>(
       maxlength: [
         EVENT_VALIDATION.MAX_CATEGORY_LENGTH,
         `Category must be at most ${EVENT_VALIDATION.MAX_CATEGORY_LENGTH} characters long.`,
+      ],
+    },
+    description: {
+      type: String,
+      required: false,
+      trim: true,
+      maxlength: [
+        EVENT_VALIDATION.MAX_DESCRIPTION_LENGTH,
+        `Description must be at most ${EVENT_VALIDATION.MAX_DESCRIPTION_LENGTH} characters long.`,
       ],
     },
     dateTime: {
@@ -90,6 +112,14 @@ const eventSchema = new Schema<IEvent>(
         message: 'Available seats must be a whole number.',
       },
     },
+    isFeatured: {
+      type: Boolean,
+      default: false,
+    },
+    isTrending: {
+      type: Boolean,
+      default: false,
+    },
   },
   {
     timestamps: true,
@@ -107,5 +137,6 @@ const eventSchema = new Schema<IEvent>(
 );
 
 eventSchema.index({ category: 1, dateTime: 1 });
+eventSchema.index({ city: 1, dateTime: 1 });
 
 export const Event = mongoose.model<IEvent>('Event', eventSchema);

@@ -17,8 +17,10 @@ export const EVENT_VALIDATION = {
   MAX_NAME_LENGTH: 150,
   MIN_VENUE_LENGTH: 2,
   MAX_VENUE_LENGTH: 200,
+  MAX_CITY_LENGTH: 100,
   MIN_CATEGORY_LENGTH: 2,
   MAX_CATEGORY_LENGTH: 80,
+  MAX_DESCRIPTION_LENGTH: 1500,
 } as const;
 
 export function isMongoDuplicateKeyError(error: unknown): boolean {

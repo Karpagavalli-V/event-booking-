@@ -57,20 +57,28 @@ export interface EventInput {
   eventCode?: unknown;
   name?: unknown;
   venue?: unknown;
+  city?: unknown;
   category?: unknown;
+  description?: unknown;
   dateTime?: unknown;
   price?: unknown;
   availableSeats?: unknown;
   seatAdjustment?: unknown;
+  isFeatured?: unknown;
+  isTrending?: unknown;
 }
 
 export interface ValidatedEventMetadata {
   eventCode: string;
   name: string;
   venue: string;
+  city?: string;
   category: string;
+  description?: string;
   dateTime: Date;
   price: number;
+  isFeatured?: boolean;
+  isTrending?: boolean;
 }
 
 export interface ValidatedEventData extends ValidatedEventMetadata {
@@ -82,10 +90,14 @@ export interface EventDto {
   eventCode: string;
   name: string;
   venue: string;
+  city?: string;
   category: string;
+  description?: string;
   dateTime: string;
   price: number;
   availableSeats: number;
+  isFeatured?: boolean;
+  isTrending?: boolean;
   createdAt: string;
   updatedAt: string;
 }
@@ -94,11 +106,13 @@ export interface EventSearchQuery {
   q?: unknown;
   name?: unknown;
   venue?: unknown;
+  city?: unknown;
   category?: unknown;
   startDate?: unknown;
   endDate?: unknown;
   minPrice?: unknown;
   maxPrice?: unknown;
+  sort?: unknown;
 }
 
 function escapeRegExp(value: string): string {
@@ -179,6 +193,37 @@ function parseOptionalSeatAdjustment(rawAdjustment: unknown): number | undefined
   return rawAdjustment;
 }
 
+function parseOptionalTextField(
+  raw: unknown,
+  label: string,
+  maxLen: number,
+): string | undefined {
+  if (raw === undefined) {
+    return undefined;
+  }
+  if (typeof raw !== 'string') {
+    throw new AppError(`${label} must be text.`, 400);
+  }
+  const trimmed = raw.trim();
+  if (trimmed.length === 0) {
+    return undefined;
+  }
+  if (trimmed.length > maxLen) {
+    throw new AppError(`${label} must be at most ${maxLen} characters long.`, 400);
+  }
+  return trimmed;
+}
+
+function parseOptionalBooleanField(raw: unknown, label: string): boolean | undefined {
+  if (raw === undefined) {
+    return undefined;
+  }
+  if (typeof raw !== 'boolean') {
+    throw new AppError(`${label} must be a boolean.`, 400);
+  }
+  return raw;
+}
+
 function validateEventMetadata(input: EventInput): ValidatedEventMetadata {
   const eventCode = requireTextField(
     input.eventCode,
@@ -198,22 +243,34 @@ function validateEventMetadata(input: EventInput): ValidatedEventMetadata {
     EVENT_VALIDATION.MIN_VENUE_LENGTH,
     EVENT_VALIDATION.MAX_VENUE_LENGTH,
   );
+  const city = parseOptionalTextField(input.city, 'City', EVENT_VALIDATION.MAX_CITY_LENGTH);
   const category = requireTextField(
     input.category,
     'Category',
     EVENT_VALIDATION.MIN_CATEGORY_LENGTH,
     EVENT_VALIDATION.MAX_CATEGORY_LENGTH,
   );
+  const description = parseOptionalTextField(
+    input.description,
+    'Description',
+    EVENT_VALIDATION.MAX_DESCRIPTION_LENGTH,
+  );
   const dateTime = parseFutureDate(input.dateTime);
   const price = parsePrice(input.price);
+  const isFeatured = parseOptionalBooleanField(input.isFeatured, 'isFeatured');
+  const isTrending = parseOptionalBooleanField(input.isTrending, 'isTrending');
 
   return {
     eventCode,
     name,
     venue,
+    ...(city !== undefined ? { city } : {}),
     category,
+    ...(description !== undefined ? { description } : {}),
     dateTime,
     price,
+    ...(isFeatured !== undefined ? { isFeatured } : {}),
+    ...(isTrending !== undefined ? { isTrending } : {}),
   };
 }
 
@@ -232,10 +289,14 @@ function toEventDto(
     | 'eventCode'
     | 'name'
     | 'venue'
+    | 'city'
     | 'category'
+    | 'description'
     | 'dateTime'
     | 'price'
     | 'availableSeats'
+    | 'isFeatured'
+    | 'isTrending'
     | 'createdAt'
     | 'updatedAt'
   >,
@@ -245,10 +306,16 @@ function toEventDto(
     eventCode: event.eventCode,
     name: event.name,
     venue: event.venue,
+    ...(event.city !== undefined && event.city !== '' ? { city: event.city } : {}),
     category: event.category,
+    ...(event.description !== undefined && event.description !== ''
+      ? { description: event.description }
+      : {}),
     dateTime: new Date(event.dateTime).toISOString(),
     price: event.price,
     availableSeats: event.availableSeats,
+    ...(event.isFeatured !== undefined ? { isFeatured: event.isFeatured } : {}),
+    ...(event.isTrending !== undefined ? { isTrending: event.isTrending } : {}),
     createdAt: new Date(event.createdAt).toISOString(),
     updatedAt: new Date(event.updatedAt).toISOString(),
   };
@@ -324,15 +391,34 @@ export async function listUpcomingEvents(): Promise<EventDto[]> {
   return events.map(toEventDto);
 }
 
+type EventSortOption = 'date_asc' | 'price_asc' | 'price_desc';
+
+function parseOptionalSortParam(raw: unknown): Record<string, 1 | -1> {
+  const value = parseOptionalStringParam(raw, 'sort');
+  if (!value || value === 'date_asc') {
+    return { dateTime: 1 };
+  }
+  if (value === 'price_asc') {
+    return { price: 1, dateTime: 1 };
+  }
+  if (value === 'price_desc') {
+    return { price: -1, dateTime: 1 };
+  }
+  const supported: EventSortOption[] = ['date_asc', 'price_asc', 'price_desc'];
+  throw new AppError(`Invalid sort parameter. Supported values: ${supported.join(', ')}.`, 400);
+}
+
 export async function searchEvents(query: EventSearchQuery): Promise<EventDto[]> {
   const q = parseOptionalStringParam(query.q, 'q');
   const name = parseOptionalStringParam(query.name, 'name');
   const venue = parseOptionalStringParam(query.venue, 'venue');
+  const city = parseOptionalStringParam(query.city, 'city');
   const category = parseOptionalStringParam(query.category, 'category');
   const startDate = parseOptionalQueryDate(query.startDate, 'startDate', false);
   const endDate = parseOptionalQueryDate(query.endDate, 'endDate', true);
   const minPrice = parseOptionalNonNegativeNumber(query.minPrice, 'minPrice');
   const maxPrice = parseOptionalNonNegativeNumber(query.maxPrice, 'maxPrice');
+  const sortOrder = parseOptionalSortParam(query.sort);
 
   if (startDate && endDate && startDate.getTime() > endDate.getTime()) {
     throw new AppError('startDate cannot be after endDate.', 400);
@@ -345,13 +431,22 @@ export async function searchEvents(query: EventSearchQuery): Promise<EventDto[]>
 
   if (q) {
     const pattern = new RegExp(escapeRegExp(q), 'i');
-    filter.$or = [{ name: pattern }, { venue: pattern }, { category: pattern }];
+    filter.$or = [{ name: pattern }, { venue: pattern }, { city: pattern }, { category: pattern }];
   }
   if (name) {
     filter.name = new RegExp(escapeRegExp(name), 'i');
   }
   if (venue) {
     filter.venue = new RegExp(escapeRegExp(venue), 'i');
+  }
+  if (city) {
+    const cityPattern = new RegExp(escapeRegExp(city), 'i');
+    const cityCondition = [{ city: cityPattern }, { venue: cityPattern }];
+    if (filter.$or) {
+      filter.$and = [{ $or: cityCondition }];
+    } else {
+      filter.$or = cityCondition;
+    }
   }
   if (category) {
     filter.category = new RegExp(escapeRegExp(category), 'i');
@@ -378,7 +473,7 @@ export async function searchEvents(query: EventSearchQuery): Promise<EventDto[]>
     filter.price = priceFilter;
   }
 
-  const events = await Event.find(filter).sort({ dateTime: 1 });
+  const events = await Event.find(filter).sort(sortOrder);
   return events.map(toEventDto);
 }
 

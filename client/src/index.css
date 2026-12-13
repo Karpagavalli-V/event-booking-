@@ -5,17 +5,354 @@
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
 }
 
+@keyframes stageReveal {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes stagePageEnter {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes stageWordEnter {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes stageCardEnter {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes stageModalEnter {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.965);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes stageBackdropEnter {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes stageToastEnter {
+  from {
+    opacity: 0;
+    transform: translateX(18px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0) scale(1);
+  }
+}
+
+@keyframes stageValuePop {
+  from {
+    opacity: 0.45;
+    transform: translateY(-4px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes stageDrawerEnter {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes stageFloatSlow {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(10px, -10px, 0);
+  }
+}
+
+@keyframes stageGradientShift {
+  0%,
+  100% {
+    transform: translate3d(-2%, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(2%, 1.5%, 0) scale(1.04);
+  }
+}
+
+@keyframes stageShimmer {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(100%);
+  }
+}
+
+@keyframes stageTicketReveal {
+  0% {
+    opacity: 0;
+    transform: perspective(900px) rotateX(8deg) translateY(14px) scale(0.96);
+  }
+  100% {
+    opacity: 1;
+    transform: perspective(900px) rotateX(0deg) translateY(0) scale(1);
+  }
+}
+
+@keyframes stageSeparatorGrow {
+  from {
+    opacity: 0;
+    transform: scaleX(0.35);
+  }
+  to {
+    opacity: 1;
+    transform: scaleX(1);
+  }
+}
+
 @layer base {
   html {
     font-family: var(--font-sans);
     color-scheme: dark;
+    scroll-behavior: smooth;
   }
 
   body {
-    background-color: #020617;
+    position: relative;
+    background-color: #09090d;
+    color: #f4f4f5;
+    overflow-x: clip;
     background-image:
-      radial-gradient(ellipse 80% 50% at 50% -20%, rgba(16, 185, 129, 0.16), transparent),
-      radial-gradient(ellipse 50% 40% at 100% 0%, rgba(45, 212, 191, 0.08), transparent);
+      radial-gradient(ellipse 75% 45% at 50% -15%, rgba(244, 63, 94, 0.12), transparent),
+      radial-gradient(ellipse 55% 35% at 95% 10%, rgba(245, 158, 11, 0.07), transparent);
     background-attachment: fixed;
+  }
+
+  body::before {
+    content: "";
+    position: fixed;
+    inset: -12% -8% auto -8%;
+    height: 440px;
+    pointer-events: none;
+    z-index: -1;
+    background:
+      radial-gradient(circle at 22% 35%, rgba(244, 63, 94, 0.11), transparent 52%),
+      radial-gradient(circle at 78% 25%, rgba(245, 158, 11, 0.08), transparent 48%);
+    animation: stageGradientShift 16s ease-in-out infinite;
+    will-change: transform;
+  }
+
+  button:focus-visible,
+  a:focus-visible,
+  input:focus-visible,
+  select:focus-visible {
+    outline: 2px solid #fb7185;
+    outline-offset: 2px;
+  }
+}
+
+.stage-reveal {
+  animation: stageReveal 0.52s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.stage-page-enter {
+  animation: stagePageEnter 0.34s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.stage-word-enter {
+  animation: stageWordEnter 0.52s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.stage-card-enter {
+  animation: stageCardEnter 0.46s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.stage-modal-enter {
+  animation: stageModalEnter 0.24s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.stage-backdrop-enter {
+  animation: stageBackdropEnter 0.2s ease-out both;
+}
+
+.stage-toast-enter {
+  animation: stageToastEnter 0.28s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.stage-value-pop {
+  animation: stageValuePop 0.22s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.stage-drawer-enter {
+  animation: stageDrawerEnter 0.22s ease-out both;
+}
+
+.stage-float-slow {
+  animation: stageFloatSlow 11s ease-in-out infinite;
+  will-change: transform;
+}
+
+.stage-scroll-base {
+  transition:
+    opacity 0.55s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.stage-scroll-hidden {
+  opacity: 0;
+  transform: translateY(16px);
+}
+
+.stage-scroll-visible {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.stage-shimmer {
+  position: relative;
+  overflow: hidden;
+}
+
+.stage-shimmer::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.065) 50%,
+    transparent 100%
+  );
+  animation: stageShimmer 1.65s ease-in-out infinite;
+  will-change: transform;
+}
+
+.stage-ticket-reveal {
+  animation: stageTicketReveal 0.46s cubic-bezier(0.16, 1, 0.3, 1) both;
+  will-change: transform, opacity;
+}
+
+.stage-separator-line {
+  animation: stageSeparatorGrow 0.6s cubic-bezier(0.22, 1, 0.36, 1) both;
+  transform-origin: center;
+}
+
+.stage-gradient-border {
+  position: relative;
+}
+
+.stage-gradient-border::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1px;
+  pointer-events: none;
+  background: linear-gradient(
+    135deg,
+    rgba(251, 113, 133, 0.45),
+    rgba(255, 255, 255, 0.08) 45%,
+    rgba(245, 158, 11, 0.35)
+  );
+  -webkit-mask:
+    linear-gradient(#fff 0 0) content-box,
+    linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  opacity: 0.45;
+  transition: opacity 220ms ease-out;
+}
+
+.stage-gradient-border:hover::before {
+  opacity: 0.95;
+}
+
+@media (hover: none), (pointer: coarse) {
+  .stage-pointer-only {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  body::before {
+    animation: none;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+
+  .stage-reveal,
+  .stage-page-enter,
+  .stage-word-enter,
+  .stage-card-enter,
+  .stage-modal-enter,
+  .stage-backdrop-enter,
+  .stage-toast-enter,
+  .stage-value-pop,
+  .stage-drawer-enter,
+  .stage-float-slow,
+  .stage-ticket-reveal,
+  .stage-separator-line,
+  .stage-shimmer::after {
+    animation: none;
+  }
+
+  .stage-scroll-hidden,
+  .stage-scroll-visible {
+    opacity: 1;
+    transform: none;
   }
 }

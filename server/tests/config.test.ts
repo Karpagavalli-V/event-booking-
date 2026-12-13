@@ -1,8 +1,11 @@
 import mongoose from 'mongoose';
 import { connectDatabase } from '../src/config/database';
-import { buildEnvConfig, validateStartupEnv } from '../src/config/env';
+import { buildEnvConfig, env, validateStartupEnv } from '../src/config/env';
 
 describe('Environment and Database Configuration', () => {
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
   it('uses sensible defaults when optional env variables are omitted', () => {
     const config = buildEnvConfig({});
 
@@ -37,9 +40,18 @@ describe('Environment and Database Configuration', () => {
   });
 
   it('throws a clear error when connectDatabase is called without MONGODB_URI', async () => {
-    await expect(connectDatabase(undefined)).rejects.toThrow(
-      'MONGODB_URI is required to connect to MongoDB.',
-    );
+    const originalMongoUri = env.mongodbUri;
+    const connectSpy = jest.spyOn(mongoose, 'connect');
+    env.mongodbUri = undefined;
+
+    try {
+      await expect(connectDatabase(undefined)).rejects.toThrow(
+        'MONGODB_URI is required to connect to MongoDB.',
+      );
+      expect(connectSpy).not.toHaveBeenCalled();
+    } finally {
+      env.mongodbUri = originalMongoUri;
+    }
   });
 
   it('delegates connection to mongoose.connect when MONGODB_URI is provided', async () => {

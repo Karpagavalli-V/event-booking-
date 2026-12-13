@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import type { EventItem, EventPayload, EventUpdatePayload } from '../services/eventApi';
+import { MOTION_VARIANTS } from '../utils/motion';
 import { TextInputField } from './TextInputField';
 
 interface EventFormProps {
@@ -25,7 +26,9 @@ interface EventFormState {
   eventCode: string;
   name: string;
   venue: string;
+  city: string;
   category: string;
+  description: string;
   dateTime: string;
   price: string;
   availableSeats: string;
@@ -38,7 +41,9 @@ function buildInitialState(editingEvent: EventItem | null): EventFormState {
       eventCode: '',
       name: '',
       venue: '',
+      city: '',
       category: '',
+      description: '',
       dateTime: '',
       price: '',
       availableSeats: '',
@@ -49,7 +54,9 @@ function buildInitialState(editingEvent: EventItem | null): EventFormState {
     eventCode: editingEvent.eventCode,
     name: editingEvent.name,
     venue: editingEvent.venue,
+    city: editingEvent.city ?? '',
     category: editingEvent.category,
+    description: editingEvent.description ?? '',
     dateTime: toLocalDateTimeInput(editingEvent.dateTime),
     price: String(editingEvent.price),
     availableSeats: String(editingEvent.availableSeats),
@@ -69,13 +76,23 @@ export function EventForm({ editingEvent, onSubmitEvent, onCancelEdit }: EventFo
     const eventCode = form.eventCode.trim().toUpperCase();
     const name = form.name.trim();
     const venue = form.venue.trim();
+    const city = form.city.trim();
     const category = form.category.trim();
+    const description = form.description.trim();
     const parsedDate = new Date(form.dateTime);
     const parsedPrice = Number(form.price);
     const parsedSeats = Number(form.availableSeats);
 
     if (eventCode.length < 2 || name.length < 2 || venue.length < 2 || category.length < 2) {
       setFormError('Event code, name, venue, and category must each be at least 2 characters.');
+      return;
+    }
+    if (city.length > 100) {
+      setFormError('City must be at most 100 characters.');
+      return;
+    }
+    if (description.length > 1500) {
+      setFormError('Description must be at most 1500 characters.');
       return;
     }
     if (!form.dateTime || Number.isNaN(parsedDate.getTime()) || parsedDate.getTime() <= Date.now()) {
@@ -91,7 +108,9 @@ export function EventForm({ editingEvent, onSubmitEvent, onCancelEdit }: EventFo
       eventCode,
       name,
       venue,
+      ...(city ? { city } : {}),
       category,
+      ...(description ? { description } : {}),
       dateTime: parsedDate.toISOString(),
       price: parsedPrice,
     };
@@ -151,36 +170,34 @@ export function EventForm({ editingEvent, onSubmitEvent, onCancelEdit }: EventFo
     <form
       onSubmit={handleSubmit}
       noValidate
-      className="relative overflow-hidden rounded-2xl border border-amber-400/25 bg-slate-900/75 p-5 shadow-xl backdrop-blur-md"
+      className={`${MOTION_VARIANTS.fadeUp} relative overflow-hidden rounded-2xl border border-amber-500/25 bg-[#14141b] p-6 shadow-xl`}
     >
       <div
         aria-hidden="true"
-        className="absolute inset-x-0 top-0 h-0.5 bg-gradient-to-r from-amber-400 via-emerald-400 to-teal-400"
+        className="absolute inset-x-0 top-0 h-0.5 bg-gradient-to-r from-amber-400 via-rose-400 to-amber-500"
       />
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2.5">
-          <span className="rounded-full border border-amber-400/30 bg-amber-400/10 px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-wider text-amber-300">
+          <span className="rounded-full border border-amber-500/35 bg-amber-500/15 px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-wider text-amber-200">
             Admin Studio
           </span>
           <h3 className="text-base font-bold text-white">
             {editingEvent ? 'Edit Event' : 'Create Event'}
           </h3>
         </div>
-        {editingEvent ? (
-          <button
-            type="button"
-            onClick={onCancelEdit}
-            className="text-xs font-medium text-slate-300 underline hover:text-white"
-          >
-            Cancel Edit
-          </button>
-        ) : null}
+        <button
+          type="button"
+          onClick={onCancelEdit}
+          className="text-xs font-medium text-zinc-300 underline hover:text-white"
+        >
+          {editingEvent ? 'Cancel Edit' : 'Close Form'}
+        </button>
       </div>
 
       {formError ? (
         <div
           role="alert"
-          className="mt-3 rounded-lg border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-sm text-rose-200"
+          className={`${MOTION_VARIANTS.fadeUp} mt-3 rounded-lg border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-sm text-rose-200`}
         >
           {formError}
         </div>
@@ -210,6 +227,14 @@ export function EventForm({ editingEvent, onSubmitEvent, onCancelEdit }: EventFo
           value={form.venue}
           onChange={(value) => setForm({ ...form, venue: value })}
           placeholder="Bengaluru Hall"
+        />
+        <TextInputField
+          id="event-city"
+          label="City (Optional)"
+          type="text"
+          value={form.city}
+          onChange={(value) => setForm({ ...form, city: value })}
+          placeholder="Bengaluru"
         />
         <TextInputField
           id="event-category"
@@ -259,11 +284,24 @@ export function EventForm({ editingEvent, onSubmitEvent, onCancelEdit }: EventFo
           />
         ) : null}
 
+        <div className="sm:col-span-2 lg:col-span-3">
+          <TextInputField
+            id="event-description"
+            label="Description (Optional)"
+            type="text"
+            value={form.description}
+            onChange={(value) => setForm({ ...form, description: value })}
+            placeholder="Schedule highlights or experience overview"
+          />
+        </div>
+
         <div className="flex items-end">
           <button
             type="submit"
             disabled={isSubmitting}
-            className="w-full rounded-xl bg-gradient-to-r from-emerald-400 to-teal-400 px-4 py-2 text-sm font-semibold text-slate-950 shadow-md shadow-emerald-500/20 transition hover:from-emerald-300 hover:to-teal-300 disabled:cursor-not-allowed disabled:opacity-60"
+            className={`w-full rounded-xl bg-rose-500 px-4 py-2.5 text-sm font-semibold text-white shadow-sm shadow-rose-950/40 transition-all duration-200 hover:-translate-y-0.5 hover:bg-rose-400 active:scale-[0.98] disabled:cursor-not-allowed disabled:bg-zinc-800 disabled:text-zinc-500 ${
+              isSubmitting ? 'animate-pulse' : ''
+            }`}
           >
             {isSubmitting
               ? 'Saving...'
